@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>BaldCoin Leaderboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap">
+  <link rel="stylesheet" href="css/leaderboard.css">
+</head>
+<body>
+  <div id="stage" class="stage">
+    <section id="board" class="board" hidden>
+      <header class="title">
+        <span id="coin" class="coin"></span>
+        <span id="title-text"></span>
+      </header>
+      <ol id="rows" class="rows"></ol>
+    </section>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/shared/sha256.js"></script>
+  <script src="js/shared/obs-ws.js"></script>
+  <script src="js/shared/sb-ws.js"></script>
+  <script src="js/leaderboard.js"></script>
+</body>
+</html>

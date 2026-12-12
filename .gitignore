@@ -1,0 +1,5 @@
+dist/
+*.streamtools.tmp
+*.streamtools.bak
+Thumbs.db
+.vscode/

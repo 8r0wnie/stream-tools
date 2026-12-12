@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat Highlight</title>
+  <link rel="stylesheet" href="css/dock.css">
+</head>
+<body>
+  <header class="bar">
+    <select id="platform" title="Platform"></select>
+    <input id="channel" type="text" spellcheck="false" autocomplete="off">
+    <button id="connect" class="primary">Connect</button>
+  </header>
+
+  <div class="toolbar">
+    <span class="pill" id="obs-status"><i></i>OBS</span>
+    <span class="pill" id="chat-status"><i></i>Chat</span>
+    <span class="spacer"></span>
+    <button id="test" class="ghost" title="Show a sample highlight to position the overlay">Test</button>
+    <button id="hide" class="ghost" title="Hide the current highlight" disabled>Hide</button>
+  </div>
+
+  <div id="update" class="update" hidden></div>
+  <div id="notice" class="notice" hidden></div>
+
+  <div id="setup" class="setup" hidden>
+    <span>The overlay isn't in any of your scenes yet.</span>
+    <button id="add-overlay" class="primary">Add to current scene</button>
+  </div>
+
+  <main id="messages" class="messages">
+    <div class="empty" id="empty">Connect to a channel, then click any message to put it on screen. Click it again to hide it.</div>
+  </main>
+  <button id="jump" class="jump" hidden>New messages ↓</button>
+
+  <script src="config.js"></script>
+  <script src="js/common.js"></script>
+  <script src="../version.js" onerror="void 0"></script>
+  <script src="js/shared/sha256.js"></script>
+  <script src="js/shared/obs-ws.js"></script>
+  <script src="js/shared/updates.js"></script>
+  <script src="js/platforms/meta.js"></script>
+  <script src="js/platforms/twitch.js"></script>
+  <script src="js/platforms/planned.js"></script>
+  <script src="js/dock.js"></script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BaldCoin</title>
+  <link rel="stylesheet" href="css/dock.css">
+</head>
+<body>
+  <header class="head">
+    <span class="coin" id="coin"></span>
+    <div class="brand">
+      <strong id="currency">BaldCoin</strong>
+      <span class="sub" id="summary">Connecting…</span>
+    </div>
+    <span class="spacer"></span>
+    <span class="pill" id="sb-status" title="Streamer.bot"><i></i>Streamer.bot</span>
+    <span class="pill" id="live-status" title="Earning only happens while you're live"><i></i>Offline</span>
+  </header>
+
+  <div id="update" class="banner good" hidden></div>
+  <div id="notice" class="banner bad" hidden></div>
+  <div id="setup" class="banner info" hidden>
+    <span>The leaderboard overlay isn't in any of your scenes yet.</span>
+    <button id="add-overlay" class="primary">Add to current scene</button>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="board" class="active">Leaderboard</button>
+    <button data-tab="viewers">Viewers</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+
+  <main>
+    <!-- Leaderboard -->
+    <section id="tab-board" class="tab active">
+      <ol id="board" class="board"><li class="muted">Waiting for Streamer.bot…</li></ol>
+      <h3>Recent activity</h3>
+      <ul id="activity" class="activity"><li class="muted">Nothing yet this session.</li></ul>
+    </section>
+
+    <!-- Viewers -->
+    <section id="tab-viewers" class="tab">
+      <input id="search" type="search" placeholder="Search viewers by name…" spellcheck="false" autocomplete="off">
+      <ul id="results" class="results"></ul>
+      <div id="detail" class="detail" hidden>
+        <div class="detail-head">
+          <div id="detail-avatar"></div>
+          <div>
+            <strong id="detail-name"></strong>
+            <div class="muted" id="detail-sub"></div>
+          </div>
+        </div>
+        <dl id="detail-stats" class="stats"></dl>
+        <form id="adjust" class="adjust">
+          <label>BaldCoin <input id="adj-coins" type="number" step="1" value="0"></label>
+          <label>XP <input id="adj-xp" type="number" step="1" value="0"></label>
+          <label class="wide">Reason <input id="adj-reason" type="text" placeholder="e.g. won the raffle"></label>
+          <button type="submit" class="primary">Apply</button>
+          <p class="muted wide">Use negative numbers to take away. XP drives level and leaderboard; BaldCoin is the spendable balance.</p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="tab-settings" class="tab">
+      <form id="settings" class="settings">
+        <fieldset>
+          <legend>Chat</legend>
+          <label>First message <input data-key="ChatPointsMax" type="number" min="0"></label>
+          <label>Lowest per message <input data-key="ChatPointsMin" type="number" min="0"></label>
+          <label>Reset after quiet (sec) <input data-key="ChatResetSeconds" type="number" min="1"></label>
+          <label>First chat each stream bonus <input data-key="FirstChatBonus" type="number" min="0"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Watching</legend>
+          <label>BaldCoin <input data-key="WatchPoints" type="number" min="0"></label>
+          <label>every (minutes) <input data-key="WatchMinutes" type="number" min="1"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Support</legend>
+          <label>Per bit <input data-key="PointsPerBit" type="number" min="0" step="0.1"></label>
+          <label>Prime sub <input data-key="SubPrime" type="number" min="0"></label>
+          <label>Tier 1 sub <input data-key="SubTier1" type="number" min="0"></label>
+          <label>Tier 2 sub <input data-key="SubTier2" type="number" min="0"></label>
+          <label>Tier 3 sub <input data-key="SubTier3" type="number" min="0"></label>
+          <label>Gift sub recipient <input data-key="GiftRecipientPoints" type="number" min="0"></label>
+          <label>Channel point redemptions (% of cost) <input data-key="RedemptionPercent" type="number" min="0" step="0.5"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Chat bot</legend>
+          <label>Currency name <input data-key="CurrencyName" type="text"></label>
+          <label class="check"><input data-key="ReplyInChat" type="checkbox"> Reply to !stats / !leaderboard</label>
+          <label class="check"><input data-key="ReplyAsBot" type="checkbox"> Reply as the bot account</label>
+          <label>!stats cooldown per viewer (sec) <input data-key="StatsCooldownSeconds" type="number" min="0"></label>
+          <label>!leaderboard cooldown (sec) <input data-key="LeaderboardCooldownSeconds" type="number" min="0"></label>
+          <label>Ignored accounts (comma separated) <input data-key="IgnoredUsers" type="text"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Advanced</legend>
+          <label class="check"><input data-key="EarnWhileOffline" type="checkbox"> Earn while offline</label>
+          <label class="check"><input data-key="IncludeBroadcaster" type="checkbox"> Broadcaster can earn</label>
+        </fieldset>
+        <div class="save-row">
+          <span class="muted" id="settings-status"></span>
+          <button type="submit" class="primary">Save settings</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="../version.js" onerror="void 0"></script>
+  <script src="js/common.js"></script>
+  <script src="js/shared/sha256.js"></script>
+  <script src="js/shared/obs-ws.js"></script>
+  <script src="js/shared/sb-ws.js"></script>
+  <script src="js/shared/updates.js"></script>
+  <script src="js/dock.js"></script>
+</body>
+</html>

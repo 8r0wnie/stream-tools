@@ -1,0 +1,33 @@
+STREAM TOOLS FOR OBS
+====================
+
+  Chat Highlight  Click a chat message in an OBS dock and it pops up on stream.
+  BaldCoin        Viewers earn BaldCoin (and XP) for chatting, watching, cheering,
+                  subscribing and redeeming channel points. Runs in Streamer.bot,
+                  with a dock in OBS and an on-stream leaderboard.
+
+FIRST INSTALL
+  1. Copy this whole folder to your streaming PC (anywhere is fine).
+  2. Double-click "Install Stream Tools.bat".
+  3. Fill in your Twitch channel. Setup finds Streamer.bot by itself; if it
+     can't, click Browse and pick the folder that has Streamer.bot.exe in it.
+  4. Click Install. OBS and Streamer.bot are closed while setup works, so
+     don't do this while you're live. Everything it changes is backed up first.
+  5. OBS opens with two new docks, "Chat Highlight" and "BaldCoin".
+     In each, click "Add to current scene" once.
+     (Can't see a dock? OBS menu: Docks > tick it.)
+
+UPDATING
+  You only need this folder once. After that, updates come from GitHub:
+    Start menu (or desktop) > "Stream Tools" > Check for updates.
+  The docks also show a green banner when an update is available.
+
+CHAT COMMANDS (BaldCoin, answered by your Streamer.bot bot account)
+  !stats [@user]          level, BaldCoin, XP and rank
+  !leaderboard            top 5
+  !addpoints @user 100    mods only
+  !removepoints @user 50  mods only
+
+REQUIREMENTS
+  Windows 10/11, OBS Studio 28+, Streamer.bot 1.0+ (for BaldCoin),
+  each opened at least once.

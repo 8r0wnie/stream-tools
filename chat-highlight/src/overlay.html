@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Chat Highlight Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap">
+  <link rel="stylesheet" href="css/overlay.css">
+</head>
+<body>
+  <div id="stage" class="stage">
+    <div id="card" class="card" hidden>
+      <div class="avatar-wrap">
+        <div class="avatar-ring">
+          <img id="avatar" class="avatar" alt="" referrerpolicy="no-referrer">
+          <div id="avatar-fallback" class="avatar fallback"></div>
+        </div>
+        <div id="platform-badge" class="platform-badge"></div>
+      </div>
+      <div class="content">
+        <div class="bar"><span id="name" class="name"></span></div>
+        <div class="box"><div id="text" class="text"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/shared/sha256.js"></script>
+  <script src="js/shared/obs-ws.js"></script>
+  <script src="js/platforms/meta.js"></script>
+  <script src="js/overlay.js"></script>
+</body>
+</html>
