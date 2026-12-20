@@ -16,13 +16,14 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Streamer.bot.Common.Events;
 
 public class CPHInline
 {
-    public const string EngineVersion = "1.0.0";
+    public const string EngineVersion = "1.0.1";
     public const string WsSource = "stream-rewards";
 
     // ------------------------------------------------------------------ models
@@ -126,12 +127,17 @@ public class CPHInline
     private readonly Dictionary<string, DateTime> cooldowns = new Dictionary<string, DateTime>();
     private string broadcasterId;
     private string botId;
+    private Task<bool> obsCheck;
+    private DateTime obsCheckedUtc = DateTime.MinValue;
+    private bool obsStreaming;
 
     // --------------------------------------------------------------- lifecycle
 
     public void Init()
     {
-        lock (gate) { EnsureLoaded(); }
+        // If loading fails, Execute tries again and tells the dock why.
+        try { lock (gate) { EnsureLoaded(); } }
+        catch (Exception ex) { CPH.LogError("[StreamRewards] could not load: " + ex); }
         flushTimer = new Timer(_ => { lock (gate) { Flush(false); } }, null, 3000, 3000);
     }
 
@@ -156,6 +162,8 @@ public class CPHInline
         catch (Exception ex)
         {
             CPH.LogError("[StreamRewards] " + ex);
+            string requestId = Arg("rsRequestId");
+            if (!string.IsNullOrEmpty(requestId)) Broadcast("error", JToken.FromObject("The rewards engine hit an error: " + ex.Message), requestId);
         }
         return true;
     }
@@ -506,8 +514,26 @@ public class CPHInline
     {
         if (settings.EarnWhileOffline) return true;
         if (store.State.Live) return true;
-        try { if (CPH.ObsIsStreaming(0)) return true; } catch { }
-        return false;
+        return ObsStreaming();
+    }
+
+    // Streamer.bot waits for OBS here, so an OBS that has stopped responding would
+    // block the whole engine. Wait briefly, then carry on with the last known answer.
+    private bool ObsStreaming()
+    {
+        if (obsCheck == null)
+        {
+            if ((DateTime.UtcNow - obsCheckedUtc).TotalSeconds < 5) return obsStreaming;
+            obsCheck = Task.Run(() => { try { return CPH.ObsIsStreaming(0); } catch { return false; } });
+            obsCheck.Wait(1500);
+        }
+        if (obsCheck.IsCompleted)
+        {
+            obsStreaming = obsCheck.Result;
+            obsCheckedUtc = DateTime.UtcNow;
+            obsCheck = null;
+        }
+        return obsStreaming;
     }
 
     private string CurrentSession()
@@ -691,15 +717,13 @@ public class CPHInline
 
     private JObject StatusObject()
     {
-        bool obs = false;
-        try { obs = CPH.ObsIsStreaming(0); } catch { }
         return new JObject
         {
             ["engineVersion"] = EngineVersion,
             ["currency"] = settings.CurrencyName,
             ["viewers"] = store.Viewers.Count,
             ["live"] = store.State.Live,
-            ["obsStreaming"] = obs,
+            ["obsStreaming"] = ObsStreaming(),
             ["earning"] = CanEarn(),
             ["session"] = CurrentSession(),
             ["dataDir"] = dataDir,

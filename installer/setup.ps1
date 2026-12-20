@@ -14,7 +14,7 @@
   Updates come from the GitHub releases of the repo named in version.json.
 
   Command line (testing / automation):
-    setup.ps1 -Silent [-Channel x] [-StreamerBotDir path] [-NoChatHighlight] [-NoRewards] [-NoLaunch]
+    setup.ps1 -Silent [-Channel x] [-StreamerBotDir path] [-NoChatHighlight] [-NoRewards] [-NoLaunch] [-Repair]
     setup.ps1 -Silent -Uninstall
     -ObsConfigDir / -InstallRoot override default locations; -SkipProcessCheck skips closing apps.
 #>
@@ -31,6 +31,7 @@ param(
   [switch]$NoChatHighlight,
   [switch]$NoRewards,
   [switch]$NoLaunch,
+  [switch]$Repair,
   [switch]$NoShortcuts,
   [switch]$SkipProcessCheck,
   [string]$OldChatHighlightDir = (Join-Path $env:LOCALAPPDATA 'ChatHighlight')
@@ -354,7 +355,8 @@ function Get-ShortcutPaths {
 
 # ----------------------------------------------------------------- install ---
 
-function Install-StreamTools([hashtable]$s, [bool]$launch) {
+# $repair also switches the engine action back on, and always starts and tests it.
+function Install-StreamTools([hashtable]$s, [bool]$launch, [bool]$repair = $false) {
   if (-not (Test-Path (Join-Path $AppSource 'chat-highlight\dock.html'))) {
     throw "Setup files are missing ($AppSource). Copy the whole 'Stream Tools Setup' folder, not just the .bat file."
   }
@@ -392,11 +394,14 @@ function Install-StreamTools([hashtable]$s, [bool]$launch) {
   if ($s.rewards) {
     Write-Log "3/5  BaldCoin (Streamer.bot $(Get-StreamerBotVersion $s.streamerbotDir))"
     $dir = Copy-Component 'stream-rewards'
-    $sb = Install-RewardsEngine $s.streamerbotDir $EngineSource $obsWs.Port (Join-Path $InstallRoot "backups\streamerbot-$stamp")
+    $sb = Install-RewardsEngine $s.streamerbotDir $EngineSource $obsWs.Port (Join-Path $InstallRoot "backups\streamerbot-$stamp") $repair
     foreach ($c in $sb.Changes) { Write-Log "  $c" }
     Write-RewardsConfig $dir $obsWs $sb $s
     Update-DockList $ini $DockDefs.rewards.Title $DockDefs.rewards.Pattern ([Uri](Join-Path $InstallRoot $DockDefs.rewards.File)).AbsoluteUri
     Write-Log '  Dock added.'
+    foreach ($p in Get-StreamerBotProcess '') {
+      Write-Log "  WARNING: another Streamer.bot is running from $(Split-Path $p.Path). BaldCoin was installed in $($s.streamerbotDir). If that's the wrong one, pick the right folder and install again."
+    }
   } else { Write-Log '3/5  BaldCoin: skipped' }
 
   Write-Log '4/5  Saving settings and update info'
@@ -419,21 +424,29 @@ function Install-StreamTools([hashtable]$s, [bool]$launch) {
   }
 
   Write-Log ''
+  if ($launch -and $s.rewards) {
+    Write-Log 'Starting Streamer.bot and testing the rewards engine (up to a couple of minutes)...'
+    $since = Get-Date
+    Start-Process -FilePath (Join-Path $s.streamerbotDir 'Streamer.bot.exe') -WorkingDirectory $s.streamerbotDir
+    $test = Test-RewardsEngine $sb $s.streamerbotDir $since
+    if ($test.Ok) { Write-Log "  OK: $($test.Message)" }
+    else {
+      Write-Log "  PROBLEM: $($test.Message)"
+      foreach ($d in $test.Details) { Write-Log "    $d" }
+      if (-not $repair) { Write-Log '  Click Repair BaldCoin to reinstall the engine, switch it on and test it again.' }
+      else { Write-Log "  The log is in $($s.streamerbotDir)\logs. Send it along with this text to get this fixed." }
+    }
+    Write-Log ''
+  }
   Write-Log "Done! Stream Tools $($Package.version) is installed. In OBS:"
   if ($s.chat) { Write-Log '  - Chat Highlight dock: click "Add to current scene", then press Test.' }
   if ($s.rewards) { Write-Log '  - BaldCoin dock: click "Add to current scene" for the leaderboard.' }
   Write-Log '  Docks hidden? Use the Docks menu in OBS.'
   Write-Log '  Settings/updates later: Start menu > Stream Tools.'
 
-  if ($launch) {
-    if ($s.rewards) {
-      Write-Log 'Starting Streamer.bot...'
-      Start-Process -FilePath (Join-Path $s.streamerbotDir 'Streamer.bot.exe') -WorkingDirectory $s.streamerbotDir
-    }
-    if ($obsExe) {
-      Write-Log 'Starting OBS...'
-      Start-Process -FilePath $obsExe -WorkingDirectory (Split-Path $obsExe)
-    }
+  if ($launch -and $obsExe) {
+    Write-Log 'Starting OBS...'
+    Start-Process -FilePath $obsExe -WorkingDirectory (Split-Path $obsExe)
   }
   return $true
 }
@@ -598,7 +611,9 @@ function Show-Wizard {
 
   $chkLaunch = New-Object System.Windows.Forms.CheckBox
   $chkLaunch.Text = 'Open OBS and Streamer.bot when done'; $chkLaunch.Checked = $true
-  $chkLaunch.SetBounds(22, 346, 400, 24)
+  $chkLaunch.SetBounds(22, 346, 340, 24)
+  $btnRepair = New-Object System.Windows.Forms.Button
+  $btnRepair.Text = 'Repair BaldCoin'; $btnRepair.SetBounds(376, 342, 140, 30); $btnRepair.Enabled = $installed
 
   $log = New-Object System.Windows.Forms.TextBox
   $log.Multiline = $true; $log.ReadOnly = $true; $log.ScrollBars = 'Vertical'
@@ -645,13 +660,15 @@ function Show-Wizard {
 
   $setBusy = {
     param($busy)
-    foreach ($c in @($btnInstall, $btnUninstall, $btnUpdate, $btnClose, $chkChat, $chkRewards, $chkLaunch)) { $c.Enabled = -not $busy }
-    if (-not $busy) { & $syncEnabled; $btnUninstall.Enabled = Test-Path (Join-Path $InstallRoot 'install.json') }
+    foreach ($c in @($btnInstall, $btnUninstall, $btnUpdate, $btnRepair, $btnClose, $chkChat, $chkRewards, $chkLaunch)) { $c.Enabled = -not $busy }
+    if (-not $busy) { & $syncEnabled; $btnUninstall.Enabled = $btnRepair.Enabled = Test-Path (Join-Path $InstallRoot 'install.json') }
     else { foreach ($c in @($txtChannel, $cmbPos, $cmbDur, $txtSb, $btnBrowse, $cmbLb, $cmbCount)) { $c.Enabled = $false } }
     $form.UseWaitCursor = $busy
   }
 
   $runInstall = {
+    param([bool]$repair)
+    if ($repair) { $chkRewards.Checked = $true }
     $s = Read-InstallState
     $s.chat = $chkChat.Checked
     $s.rewards = $chkRewards.Checked
@@ -667,14 +684,15 @@ function Show-Wizard {
     & $setBusy $true
     $log.Clear()
     try {
-      if (Install-StreamTools $s $chkLaunch.Checked) { $btnInstall.Text = 'Update / Save' }
+      if (Install-StreamTools $s ($chkLaunch.Checked -or $repair) $repair) { $btnInstall.Text = 'Update / Save' }
     } catch {
       Write-Log ''
       Write-Log ('ERROR: ' + $_.Exception.Message)
       [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Stream Tools Setup', 'OK', 'Error')
     } finally { & $setBusy $false }
   }
-  $btnInstall.Add_Click($runInstall)
+  $btnInstall.Add_Click({ & $runInstall $false })
+  $btnRepair.Add_Click({ & $runInstall $true })
 
   $btnUninstall.Add_Click({
     if (-not (Confirm-Action "Remove Stream Tools from this PC, OBS and Streamer.bot?`n`n(BaldCoin balances are kept unless you delete them yourself.)")) { return }
@@ -699,7 +717,7 @@ function Show-Wizard {
 
   $form.Controls.AddRange(@($header, $chkChat, $lblCh, $txtChannel, $lblPos, $cmbPos, $lblDur, $cmbDur,
       $chkRewards, $lblSb, $txtSb, $btnBrowse, $lblSbStatus, $lblLb, $cmbLb, $lblCount, $cmbCount,
-      $chkLaunch, $log, $btnUninstall, $btnUpdate, $btnInstall, $btnClose))
+      $chkLaunch, $btnRepair, $log, $btnUninstall, $btnUpdate, $btnInstall, $btnClose))
   $form.ResumeLayout($false)
   $form.PerformLayout()
   & $syncEnabled
@@ -716,7 +734,7 @@ function Show-Wizard {
     }
     if ($AutoInstall) {
       Write-Log "Installing update v$($Package.version) with your saved settings..."
-      & $runInstall
+      & $runInstall $false
     }
   })
   [void]$form.ShowDialog()
@@ -735,7 +753,7 @@ if ($Silent) {
   $s.chat = -not $NoChatHighlight
   $s.rewards = -not $NoRewards
   if ($Uninstall) { $ok = Uninstall-StreamTools $s }
-  else { $ok = Install-StreamTools $s (-not $NoLaunch) }
+  else { $ok = Install-StreamTools $s (-not $NoLaunch) ([bool]$Repair) }
   if (-not $ok) { exit 1 }
 } else {
   try { Show-Wizard }

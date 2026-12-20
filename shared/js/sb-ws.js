@@ -123,18 +123,26 @@
     }
 
     // Call an engine API command and wait for its broadcast reply of type `replyType`.
-    call(command, args, replyType) {
+    // The first call after Streamer.bot starts can be slow: it compiles the engine first.
+    call(command, args, replyType, timeoutMs) {
       const requestId = "q" + Date.now().toString(36) + ++this.n;
       return new Promise((resolve, reject) => {
         this.waiters.set(requestId, { type: replyType, resolve, reject });
         setTimeout(() => {
-          if (this.waiters.delete(requestId)) reject(new Error("The rewards engine didn't answer. Is the action enabled in Streamer.bot?"));
-        }, 8000);
+          if (this.waiters.delete(requestId)) reject(new Error("The rewards engine didn't answer in time."));
+        }, timeoutMs || 8000);
         const a = Object.assign({ rsCommand: command, rsRequestId: requestId }, args || {});
         this.doAction(a).catch((e) => {
           if (this.waiters.delete(requestId)) reject(e);
         });
       });
+    }
+
+    // What Streamer.bot says about the engine action: { id, name, enabled, ... } or null if it isn't there.
+    async actionInfo() {
+      const r = await this._send("GetActions");
+      if (r.status !== "ok" || !Array.isArray(r.actions)) throw new Error(r.error || "Streamer.bot didn't list its actions");
+      return r.actions.find((a) => a.id === this.opts.actionId) || null;
     }
   }
 

@@ -15,6 +15,10 @@ release's `Stream-Tools-Setup.zip`) and double-click **Install Stream Tools.bat*
 After that: Start menu → **Stream Tools** → **Check for updates**. It downloads the
 latest GitHub release and reinstalls with the saved settings.
 
+If the BaldCoin dock says the engine isn't working: **Stream Tools** → **Repair BaldCoin**.
+It reinstalls the engine action, switches it on, starts Streamer.bot, tests the engine
+and shows any error from Streamer.bot's log. Balances are kept.
+
 ## Releasing an update
 
 1. Make changes, then bump `version` in `version.json`.

@@ -174,11 +174,14 @@
     },
   });
   function refresh() {
-    client.call("leaderboard", { rsLimit: lb.count }, "leaderboard").then(render).catch((e) => console.warn("[baldcoin]", e.message));
+    client.call("leaderboard", { rsLimit: lb.count }, "leaderboard", 30000).then(render).catch((e) => {
+      console.warn("[baldcoin]", e.message);
+      if (client.ready) scheduleRefresh(10000); // the engine may still be starting
+    });
   }
-  function scheduleRefresh() {
+  function scheduleRefresh(ms) {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refresh, 1500);
+    refreshTimer = setTimeout(refresh, ms || 1500);
   }
   client.connect();
 })();

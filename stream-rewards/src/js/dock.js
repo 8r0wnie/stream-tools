@@ -24,9 +24,20 @@
     el.lastChild.textContent = label;
     el.title = title || label;
   }
-  function notice(text) {
-    $("notice").textContent = text || "";
-    $("notice").hidden = !text;
+  function notice(text, onRetry) {
+    const el = $("notice");
+    el.textContent = "";
+    el.hidden = !text;
+    if (!text) return;
+    const span = document.createElement("span");
+    span.textContent = text;
+    el.appendChild(span);
+    if (onRetry) {
+      const b = document.createElement("button");
+      b.textContent = "Try again";
+      b.addEventListener("click", onRetry);
+      el.appendChild(b);
+    }
   }
 
   for (const btn of document.querySelectorAll(".tabs button")) {
@@ -76,8 +87,9 @@
       setPill($("sb-status"), state, "Streamer.bot", detail);
       if (state === "connected") {
         notice("");
-        refreshAll();
+        startEngine();
       } else if (state === "disconnected" || state === "error") {
+        startRun++; // stop waiting for the engine
         notice(detail);
         $("summary").textContent = "Not connected";
       }
@@ -89,6 +101,44 @@
       if (msg.type === "award" && selectedKey && msg.data.key === selectedKey) showDetail(msg.data);
     },
   });
+
+  // Wait for the engine to answer, and keep trying: Streamer.bot compiles it on
+  // first use, which can take a while when the PC is busy starting up.
+  let startRun = 0;
+  async function startEngine() {
+    const run = ++startRun;
+    $("summary").textContent = "Starting the rewards engine…";
+    while (run === startRun && sb.ready) {
+      try {
+        const s = await sb.call("status", {}, "status", 30000);
+        if (run !== startRun) return;
+        notice("");
+        showStatus(s);
+        await loadBoard();
+        return;
+      } catch (e) {
+        const why = await explain(e);
+        if (run !== startRun) return;
+        $("summary").textContent = "Rewards engine not answering";
+        notice(why, startEngine);
+      }
+      await new Promise((r) => setTimeout(r, 10000));
+    }
+  }
+
+  // Turn a failed engine call into what's actually wrong and what to do about it.
+  async function explain(e) {
+    const repair = 'Open "Stream Tools" from the Start menu and click Repair BaldCoin (not while live: it restarts OBS and Streamer.bot).';
+    let info;
+    try {
+      info = await sb.actionInfo();
+    } catch (_) {
+      return `${e.message} ${repair}`;
+    }
+    if (!info) return `The "Stream Rewards Engine" action isn't in the Streamer.bot that's running. ${repair}`;
+    if (!info.enabled) return 'The "Stream Rewards Engine" action is turned off. In Streamer.bot, right-click it under Actions and enable it.';
+    return `The "Stream Rewards Engine" action is enabled, but it isn't working: ${e.message} Still trying. If this stays, ${repair.charAt(0).toLowerCase()}${repair.slice(1)}`;
+  }
   sb.connect();
 
   async function refreshAll() {

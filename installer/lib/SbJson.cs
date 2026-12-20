@@ -66,8 +66,8 @@ public static class StreamToolsSbJson
 
     // ---------------------------------------------------------------- actions
 
-    // Adds or replaces the engine action. Returns "added|updated;rewards=N".
-    public static string InstallAction(string actionsPath, string rewardsPath, string engineCode, string[] references)
+    // Adds or replaces the engine action. A switched-off action stays off unless forceEnable. Returns "added|updated;rewards=N".
+    public static string InstallAction(string actionsPath, string rewardsPath, string engineCode, string[] references, bool forceEnable)
     {
         JObject doc = Read(actionsPath);
 
@@ -86,7 +86,7 @@ public static class StreamToolsSbJson
         bool enabled = true;
         if (existing != null)
         {
-            enabled = existing["enabled"] == null || (bool)existing["enabled"];
+            enabled = forceEnable || existing["enabled"] == null || (bool)existing["enabled"];
             existing.Remove();
         }
 
