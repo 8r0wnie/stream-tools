@@ -7,6 +7,7 @@
 
   class StreamerbotClient {
     // opts: host, port, password, actionId, eventSource, onStatus(state, detail), onEvent(msg)
+    //   events: { Source: ["Type", ...] } other Streamer.bot events to receive, via onRawEvent(source, type, data)
     constructor(opts) {
       this.opts = opts || {};
       this.ws = null;
@@ -59,7 +60,9 @@
                 return;
               }
             }
-            await this._send("Subscribe", { events: { General: ["Custom"] } });
+            const events = Object.assign({ General: ["Custom"] }, await this._supportedEvents());
+            const sub = await this._send("Subscribe", { events });
+            if (sub.status !== "ok") throw new Error(sub.error || "Streamer.bot refused the event subscription");
             this.ready = true;
             this._status("connected", `ws://${host}:${port}`);
           } catch (e) {
@@ -84,6 +87,8 @@
             }
           }
           if (this.opts.onEvent) this.opts.onEvent(d);
+        } else if (m.event && this.opts.onRawEvent) {
+          this.opts.onRawEvent(m.event.source, m.event.type, m.data);
         }
       };
 
@@ -97,6 +102,19 @@
         this._status("disconnected", was ? "Lost connection to Streamer.bot. Reconnecting…" : "Can't reach Streamer.bot. Is it running?");
         this._retryLater(3000);
       };
+    }
+
+    // opts.events, limited to what this Streamer.bot version knows about.
+    async _supportedEvents() {
+      const wanted = this.opts.events;
+      if (!wanted) return {};
+      const known = (await this._send("GetEvents")).events || {};
+      const out = {};
+      for (const [source, types] of Object.entries(wanted)) {
+        const have = types.filter((t) => (known[source] || []).includes(t));
+        if (have.length) out[source] = have;
+      }
+      return out;
     }
 
     _retryLater(ms) {

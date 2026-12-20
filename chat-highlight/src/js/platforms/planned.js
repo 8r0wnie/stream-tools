@@ -10,7 +10,9 @@
 // ...and emitting normalized messages:
 //   { id, platform, userId, username, displayName, color, roles: [{id,label}],
 //     parts: [{type:"text",text} | {type:"emote",name,url}], text, isAction,
-//     timestamp, avatar }
+//     timestamp, avatar, event }
+//   `event` is only for paid messages (superchats, memberships, Kick gifts...):
+//   see js/events.js. The dock and overlay do the rest.
 //
 // What each one needs (notes for whoever builds it):
 (function () {

@@ -1,7 +1,8 @@
 STREAM TOOLS FOR OBS
 ====================
 
-  Chat Highlight  Click a chat message in an OBS dock and it pops up on stream.
+  Chat Highlight  Click a chat message, cheer, sub or donation in an OBS dock
+                  and it pops up on stream.
   BaldCoin        Viewers earn BaldCoin (and XP) for chatting, watching, cheering,
                   subscribing and redeeming channel points. Runs in Streamer.bot,
                   with a dock in OBS and an on-stream leaderboard.
@@ -21,6 +22,12 @@ UPDATING
   You only need this folder once. After that, updates come from GitHub:
     Start menu (or desktop) > "Stream Tools" > Check for updates.
   The docks also show a green banner when an update is available.
+
+CHEERS, SUBS AND DONATIONS
+  Cheers, subs and gift subs show up in the Chat Highlight dock by themselves.
+  For donations, connect your tip service (StreamElements, Streamlabs, Ko-fi,
+  TipeeeStream, Fourthwall...) in Streamer.bot under Integrations, and install
+  with BaldCoin ticked so setup can link the dock to Streamer.bot.
 
 IF THE BALDCOIN DOCK SAYS THE ENGINE ISN'T WORKING
   Give it a minute after Streamer.bot opens. If the message stays:

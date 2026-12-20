@@ -21,6 +21,8 @@
         password: q.get("password") ?? obs.password ?? "",
       },
       twitch: { channel: q.get("channel") || twitch.channel || "" },
+      // Donations come through Streamer.bot; null = not set up.
+      streamerbot: base.streamerbot && base.streamerbot.port ? base.streamerbot : null,
       overlay: {
         duration: num(q.get("duration"), overlay.duration || 0),
         position: q.get("position") || overlay.position || "bottom-left",

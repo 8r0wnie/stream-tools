@@ -18,10 +18,14 @@
     addOverlay: $("add-overlay"),
     list: $("messages"),
     empty: $("empty"),
+    tipStatus: $("tip-status"),
+    filter: $("filter"),
+    paidCount: $("paid-count"),
     jump: $("jump"),
   };
 
-  const MAX_MESSAGES = 300;
+  const MAX_MESSAGES = 300; // chat lines kept
+  const MAX_PAID = 500; // cheers, subs and donations have their own, separate limit
   const entries = new Map(); // id -> { msg, el }
   let activeId = null;
   let chat = null; // { disconnect }
@@ -107,6 +111,7 @@
   // ---- Platform + channel -------------------------------------------------
   // Every known platform is listed; ones without a chat adapter yet are disabled.
   for (const p of Object.values(CH.platforms)) {
+    if (p.notChat) continue;
     const ready = CH.isPlatformReady(p.id);
     const o = new Option(ready ? p.label : `${p.label} (coming soon)`, p.id);
     o.disabled = !ready;
@@ -181,18 +186,74 @@
   });
 
   // ---- Message list -------------------------------------------------------
+  // Clears chat when switching channels; donations aren't tied to a channel.
   function clearMessages() {
-    entries.clear();
-    els.list.textContent = "";
-    els.list.appendChild(els.empty);
-    els.empty.hidden = false;
+    for (const id of [...entries.keys()]) if (entries.get(id).msg.platform !== "donation") removeEntry(id);
+    els.empty.hidden = entries.size > 0;
+    updatePaidCount();
   }
+
+  function removeEntry(id) {
+    entries.get(id).el.remove();
+    entries.delete(id);
+  }
+
+  // Drop the oldest lines, but never the one that's currently on screen.
+  function trim(paid, max) {
+    const ids = [...entries].filter(([, e]) => !!e.msg.event === paid).map(([id]) => id);
+    for (const id of ids.slice(0, Math.max(0, ids.length - max))) if (id !== activeId) removeEntry(id);
+  }
+
+  // Badge: paid messages that haven't been on stream yet.
+  function updatePaidCount() {
+    let waiting = 0;
+    let any = false;
+    for (const { msg, el } of entries.values()) {
+      if (!msg.event) continue;
+      any = true;
+      if (!el.classList.contains("shown") && !el.classList.contains("deleted")) waiting++;
+    }
+    els.paidCount.textContent = waiting;
+    els.paidCount.hidden = !waiting;
+    els.list.classList.toggle("has-paid", any);
+  }
+
+  function setFilter(name) {
+    store.set("filter", name);
+    for (const b of els.filter.children) b.classList.toggle("active", b.dataset.filter === name);
+    els.list.classList.toggle("only-paid", name === "paid");
+    els.list.scrollTop = els.list.scrollHeight;
+    els.jump.hidden = true;
+    stickToBottom = true;
+  }
+  els.filter.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) setFilter(b.dataset.filter);
+  });
 
   function addMessage(msg) {
     els.empty.hidden = true;
     const el = document.createElement("div");
-    el.className = "msg" + (msg.isAction ? " action" : "");
+    el.className = "msg" + (msg.isAction ? " action" : "") + (msg.event ? " paid" : "");
     el.dataset.id = msg.id;
+    if (msg.raw) el.title = "Couldn't read the amount. Send this to get it fixed: " + msg.raw;
+
+    if (msg.event) {
+      const color = CH.eventColor(msg.event);
+      el.style.setProperty("--event", color);
+      const head = document.createElement("div");
+      head.className = "event-head";
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.style.color = CH.contrastText(color);
+      chip.innerHTML = CH.eventKind(msg.event).icon; // trusted static SVG
+      chip.appendChild(document.createTextNode(msg.event.amount));
+      const label = document.createElement("span");
+      label.className = "event-label";
+      label.textContent = msg.event.label;
+      head.append(chip, label);
+      el.appendChild(head);
+    }
 
     for (const r of msg.roles || []) {
       const b = document.createElement("span");
@@ -208,7 +269,8 @@
     el.appendChild(document.createTextNode(msg.isAction ? " " : ": "));
     const text = document.createElement("span");
     text.className = "text";
-    CH.renderParts(text, msg.parts);
+    const bare = msg.event && !msg.parts.length;
+    CH.renderParts(text, bare ? [{ type: "text", text: msg.note || msg.event.headline }] : msg.parts);
     el.appendChild(text);
 
     el.addEventListener("click", () => onMessageClick(msg.id));
@@ -216,16 +278,12 @@
     entries.set(msg.id, { msg, el });
     els.list.appendChild(el);
 
-    // Trim history, but never drop the message that's currently on screen.
-    while (entries.size > MAX_MESSAGES) {
-      const [oldId, old] = entries.entries().next().value;
-      if (oldId === activeId) break;
-      old.el.remove();
-      entries.delete(oldId);
-    }
+    trim(!!msg.event, msg.event ? MAX_PAID : MAX_MESSAGES);
+    if (msg.event) updatePaidCount();
 
+    const visible = msg.event || !els.list.classList.contains("only-paid");
     if (stickToBottom) els.list.scrollTop = els.list.scrollHeight;
-    else els.jump.hidden = false;
+    else if (visible) els.jump.hidden = false;
   }
 
   els.list.addEventListener("scroll", () => {
@@ -241,6 +299,7 @@
 
   function handleDelete(d) {
     for (const [id, { msg, el }] of entries) {
+      if (msg.platform === "donation") continue; // chat moderation doesn't apply
       const hit =
         d.all ||
         (d.messageId && id === d.messageId) ||
@@ -254,13 +313,17 @@
         setActive(null);
       }
     }
+    updatePaidCount();
   }
 
   // ---- Highlighting -------------------------------------------------------
   function setActive(id) {
     if (activeId && entries.has(activeId)) entries.get(activeId).el.classList.remove("active");
     activeId = id || null; // may be a test message that isn't in the list
-    if (activeId && entries.has(activeId)) entries.get(activeId).el.classList.add("active");
+    if (activeId && entries.has(activeId)) {
+      entries.get(activeId).el.classList.add("active", "shown");
+      updatePaidCount();
+    }
     els.hide.disabled = !activeId;
   }
 
@@ -291,30 +354,30 @@
     setActive(null);
   });
 
+  // Each press shows the next kind of highlight.
+  const samples = Object.keys(CH.sampleMessages);
+  let nextSample = 0;
   els.test.addEventListener("click", () => {
     if (!obs.ready) {
       toast("Not connected to OBS. Check the OBS pill above.");
       return;
     }
-    const msg = {
-      id: "test-" + Date.now(),
-      platform: currentPlatform().id,
-      userId: "0",
-      username: "chathighlight",
-      displayName: "ChatHighlight",
-      color: "",
-      roles: [],
-      parts: [{ type: "text", text: "This is how a highlighted chat message will look on stream. Looking good!" }],
-      text: "",
-      isAction: false,
-      timestamp: Date.now(),
-      avatar: null,
-    };
+    const kind = samples[nextSample++ % samples.length];
+    const msg = Object.assign({ id: "test-" + Date.now(), avatar: null }, CH.sampleMessages[kind]);
+    toast(`Test: ${kind}. Press again for ${samples[nextSample % samples.length]}.`);
     obs.broadcast({ action: "show", message: msg });
     setActive(msg.id);
   });
 
   setPill(els.chatStatus, "Chat", "", "not connected");
+  setFilter(store.get("filter", "all") === "paid" ? "paid" : "all");
+  if (config.streamerbot) {
+    els.tipStatus.hidden = false;
+    CH.donations.connect(config.streamerbot, {
+      onStatus: (state, detail) => setPill(els.tipStatus, "Donations", state, state === "connected" ? "listening through Streamer.bot" : detail),
+      onMessage: addMessage,
+    });
+  }
   if (els.channel.value) connectChat();
   ST.showUpdateBanner(document.getElementById("update"));
 })();

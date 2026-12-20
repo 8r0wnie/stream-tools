@@ -116,6 +116,124 @@
     };
   }
 
+  // ---- paid messages: cheers, subs, gift subs ------------------------------
+
+  const CHEERMOTES = new Set(
+    ("cheer biblethump cheerwhal corgo uni showlove party seemsgood pride kappa frankerz heyguys dansgame elegiggle " +
+      "trihard kreygasm 4head swiftrage notlikethis failfish vohiyo pjsalt mrdestructoid bday ripcheer shamrock " +
+      "bitboss streamlabs muxy holidaycheer goal anon charity").split(" ")
+  );
+
+  // Drop "Cheer100"-style words; the amount is shown separately. Channels can have
+  // their own prefixes, so if every candidate adds up to the bits, drop them all.
+  function stripCheermotes(parts, bits) {
+    const re = /^([a-z0-9]*[a-z])(\d+)$/i;
+    const words = parts.flatMap((p) => (p.type === "text" ? p.text.split(/\s+/) : []));
+    const total = words.reduce((n, w) => n + (re.test(w) ? Number(re.exec(w)[2]) : 0), 0);
+    const isCheer = (w) => re.test(w) && (total === bits || CHEERMOTES.has(re.exec(w)[1].toLowerCase()));
+    const out = [];
+    for (const p of parts) {
+      if (p.type !== "text") {
+        out.push(p);
+        continue;
+      }
+      let text = p.text.split(/(\s+)/).filter((w) => !isCheer(w)).join("").replace(/\s+/g, " ");
+      if (!out.length) text = text.trimStart();
+      if (text) out.push({ type: "text", text });
+    }
+    return out;
+  }
+
+  // Follows Twitch's cheer tiers: gray, purple, teal, blue, red.
+  const bitColor = (n) => (n >= 10000 ? "#E0301E" : n >= 5000 ? "#0078D4" : n >= 1000 ? "#0F8378" : n >= 100 ? "#9C3EE8" : "#6B6B7B");
+  const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+  // Shared chat also delivers other channels' messages; their cheers and subs aren't ours.
+  const fromOtherChannel = (t) => !!t["source-room-id"] && t["source-room-id"] !== t["room-id"];
+
+  function addCheer(msg, tags) {
+    const bits = Number(tags.bits) || 0;
+    if (bits <= 0 || fromOtherChannel(tags)) return msg;
+    if (msg.username === "ananonymouscheerer") msg.displayName = "Anonymous";
+    msg.parts = stripCheermotes(msg.parts, bits);
+    msg.event = {
+      kind: "cheer",
+      amount: plural(bits, "bit"),
+      label: "Cheered",
+      headline: `Cheered ${plural(bits, "bit")}!`,
+      level: bits >= 1000 ? 3 : bits >= 100 ? 2 : 1,
+      color: bitColor(bits),
+    };
+    return msg;
+  }
+
+  const PLANS = { Prime: "Prime", 1000: "Tier 1", 2000: "Tier 2", 3000: "Tier 3" };
+
+  // USERNOTICE -> message with an event, or null for notices we don't show (raids,
+  // announcements, other channels in a shared chat, gifts already counted in a bomb).
+  function toEvent(m, seenBombs) {
+    const t = m.tags;
+    if (fromOtherChannel(t)) return null;
+    const plan = PLANS[t["msg-param-sub-plan"]] || "";
+    const tier = plan ? " · " + plan : "";
+    const bombIds = [t["msg-param-community-gift-id"], t["msg-param-origin-id"]].filter(Boolean);
+    let event;
+    switch (t["msg-id"]) {
+      case "sub":
+      case "resub": {
+        const months = Number(t["msg-param-cumulative-months"]) || 1;
+        const streak = Number(t["msg-param-streak-months"]) || 0;
+        event =
+          months > 1
+            ? {
+                amount: plural(months, "month"),
+                label: "Resubscribed" + tier + (streak > 1 ? ` · ${streak} month streak` : ""),
+                headline: `Subscribed for ${months} months!`,
+              }
+            : { amount: "New sub", label: "Subscribed" + tier, headline: "Just subscribed!" };
+        event.kind = "sub";
+        event.level = months >= 24 || plan === "Tier 3" ? 3 : months >= 6 || plan === "Tier 2" ? 2 : 1;
+        break;
+      }
+      case "subgift": {
+        if (bombIds.some((id) => seenBombs.has(id))) return null;
+        const months = Number(t["msg-param-gift-months"]) || 1;
+        const to = t["msg-param-recipient-display-name"] || t["msg-param-recipient-user-name"] || "someone";
+        event = {
+          kind: "gift",
+          amount: months > 1 ? plural(months, "month") : "1 sub",
+          label: "Gifted a sub" + tier,
+          headline: `Gifted ${months > 1 ? `a ${months}-month sub` : "a sub"} to ${to}!`,
+          level: 1,
+        };
+        break;
+      }
+      case "submysterygift": {
+        const n = Number(t["msg-param-mass-gift-count"]) || 1;
+        bombIds.forEach((id) => seenBombs.add(id));
+        event = {
+          kind: "gift",
+          amount: plural(n, "sub"),
+          label: "Gifted subs" + tier,
+          headline: `Gifted ${plural(n, "sub")} to the community!`,
+          level: n >= 10 ? 3 : n >= 5 ? 2 : 1,
+        };
+        break;
+      }
+      case "giftpaidupgrade":
+      case "anongiftpaidupgrade":
+      case "primepaidupgrade":
+        event = { kind: "sub", amount: "New sub", label: "Continued their sub" + tier, headline: "Is keeping their sub going!", level: 1 };
+        break;
+      default:
+        return null;
+    }
+    const msg = toMessage(m);
+    msg.username = t.login || msg.username;
+    msg.displayName = msg.username === "ananonymousgifter" ? "Anonymous" : t["display-name"] || msg.username;
+    msg.event = event;
+    return msg;
+  }
+
   function normalizeChannel(input) {
     return (input || "")
       .trim()
@@ -135,6 +253,7 @@
     let closed = false;
     let retries = 0;
     let timer = null;
+    const seenBombs = new Set();
 
     function open() {
       handlers.onStatus("connecting", `Joining #${channel}…`);
@@ -165,8 +284,13 @@
           handlers.onStatus("connected", `#${channel}`);
           break;
         case "PRIVMSG":
-          handlers.onMessage(toMessage(m));
+          handlers.onMessage(addCheer(toMessage(m), m.tags));
           break;
+        case "USERNOTICE": {
+          const msg = toEvent(m, seenBombs);
+          if (msg) handlers.onMessage(msg);
+          break;
+        }
         case "CLEARMSG":
           handlers.onDelete({ messageId: m.tags["target-msg-id"] });
           break;
@@ -231,6 +355,6 @@
     placeholder: "channel name",
     connect,
     getAvatar,
-    _internals: { parseIrc, buildParts, parseRoles, toMessage, normalizeChannel },
+    _internals: { parseIrc, buildParts, parseRoles, toMessage, normalizeChannel, addCheer, toEvent },
   });
 })();

@@ -53,6 +53,16 @@
     },
   };
 
+  // Not a chat platform: the badge for donations that arrive through Streamer.bot.
+  META.donation = {
+    label: "Donation",
+    color: "#14804A",
+    notChat: true,
+    badge:
+      '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#14804A"/>' +
+      '<path transform="translate(8 8)" fill="#fff" d="M12 21.5 3.2 12.7A5.6 5.6 0 0 1 11.1 4.8l.9.9.9-.9a5.6 5.6 0 0 1 7.9 7.9z"/></svg>',
+  };
+
   for (const [id, meta] of Object.entries(META)) {
     CH.platforms[id] = Object.assign(CH.platforms[id] || {}, { id }, meta);
   }

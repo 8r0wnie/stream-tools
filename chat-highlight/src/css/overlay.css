@@ -113,6 +113,58 @@ html, body {
   background: var(--accent);
   color: var(--on-accent);
 }
+/* Cheers, subs, donations: full-width bar with an amount chip, label above the text. */
+.card.event .bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-right: 0;
+  padding-right: 20px;
+  overflow: hidden;
+}
+.card.event .name { min-width: 0; max-width: 620px; }
+.card.event .box {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+.amount {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 20px 3px 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--accent);
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.amount[hidden], .label[hidden] { display: none; }
+.amount svg { width: 30px; height: 30px; }
+.label {
+  color: var(--accent);
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+/* Icons that fly out from behind the avatar, under the bar and box so text stays readable. */
+.burst { position: absolute; left: calc(var(--avatar) / 2); top: calc(var(--avatar) / 2); z-index: 0; color: var(--accent); }
+.burst span {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  opacity: 0;
+}
+.burst svg { display: block; width: 100%; height: 100%; }
+
 .name {
   display: block;
   font-size: 44px;
@@ -158,6 +210,16 @@ html, body {
 .card.in .bar { animation: reveal 0.5s var(--ease-out) 0.15s both; }
 .card.in .box { animation: reveal 0.55s var(--ease-out) 0.26s both; }
 .card.in .text { animation: fade-up 0.45s var(--ease-out) 0.4s both; }
+.card.event.in .amount { animation: pop 0.5s var(--ease-spring) 0.5s both; }
+.card.event.in .label { animation: fade-up 0.45s var(--ease-out) 0.34s both; }
+.card.event.in .burst span { animation: burst 1.5s var(--ease-out) both; }
+.card.event.in .bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.45) 50%, transparent 60%);
+  animation: shine 1.1s ease-in-out 0.8s 2 both;
+}
 .card.out { animation: card-out 0.35s ease-in both; }
 
 @keyframes pop {
@@ -171,6 +233,16 @@ html, body {
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: none; }
+}
+@keyframes burst {
+  0%   { opacity: 0; transform: none; }
+  15%  { opacity: 1; }
+  60%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--turn)); }
+}
+@keyframes shine {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(100%); }
 }
 @keyframes card-out {
   to { opacity: 0; transform: translateY(14px) scale(0.97); }

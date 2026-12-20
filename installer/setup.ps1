@@ -274,7 +274,9 @@ function Move-OldChatHighlight([string]$newDir) {
 
 # ---------------------------------------------------------- config files ---
 
-function Write-ChatHighlightConfig([string]$dir, $obsWs, [hashtable]$s) {
+# $sb is $null when Streamer.bot isn't set up: chat, cheers and subs still work, donations don't.
+function Write-ChatHighlightConfig([string]$dir, $obsWs, $sb, [hashtable]$s) {
+  $sbJs = if ($sb) { "{ host: $(ConvertTo-JsString $sb.Host), port: $($sb.Port), password: $(ConvertTo-JsString $sb.Password) }" } else { 'null' }
   $js = @"
 // Written by the Stream Tools setup wizard. Run setup again to change these.
 window.CHAT_HIGHLIGHT_CONFIG = {
@@ -286,6 +288,8 @@ window.CHAT_HIGHLIGHT_CONFIG = {
   twitch: {
     channel: $(ConvertTo-JsString ([string]$s.channel).Trim()),
   },
+  // Donations come through Streamer.bot. null = not set up.
+  streamerbot: $sbJs,
   overlay: {
     duration: $([int]$s.duration),
     position: $(ConvertTo-JsString $s.position),
@@ -384,9 +388,9 @@ function Install-StreamTools([hashtable]$s, [bool]$launch, [bool]$repair = $fals
 
   if ($s.chat) {
     Write-Log '2/5  Chat Highlight'
-    $dir = Copy-Component 'chat-highlight'
-    Move-OldChatHighlight $dir
-    Write-ChatHighlightConfig $dir $obsWs $s
+    $chatDir = Copy-Component 'chat-highlight'
+    Move-OldChatHighlight $chatDir
+    Write-ChatHighlightConfig $chatDir $obsWs $null $s
     Update-DockList $ini $DockDefs.chat.Title $DockDefs.chat.Pattern ([Uri](Join-Path $InstallRoot $DockDefs.chat.File)).AbsoluteUri
     Write-Log '  Files installed, dock added.'
   } else { Write-Log '2/5  Chat Highlight: skipped' }
@@ -397,6 +401,7 @@ function Install-StreamTools([hashtable]$s, [bool]$launch, [bool]$repair = $fals
     $sb = Install-RewardsEngine $s.streamerbotDir $EngineSource $obsWs.Port (Join-Path $InstallRoot "backups\streamerbot-$stamp") $repair
     foreach ($c in $sb.Changes) { Write-Log "  $c" }
     Write-RewardsConfig $dir $obsWs $sb $s
+    if ($s.chat) { Write-ChatHighlightConfig $chatDir $obsWs $sb $s; Write-Log '  Linked Chat Highlight to Streamer.bot for donations.' }
     Update-DockList $ini $DockDefs.rewards.Title $DockDefs.rewards.Pattern ([Uri](Join-Path $InstallRoot $DockDefs.rewards.File)).AbsoluteUri
     Write-Log '  Dock added.'
     foreach ($p in Get-StreamerBotProcess '') {

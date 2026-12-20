@@ -12,6 +12,9 @@
   const platformBadge = $("platform-badge");
   const nameEl = $("name");
   const textEl = $("text");
+  const amountEl = $("amount");
+  const labelEl = $("label");
+  const burst = $("burst");
 
   stage.className = "stage " + config.overlay.position;
   if (config.overlay.scale && config.overlay.scale !== 1) card.style.zoom = config.overlay.scale;
@@ -43,6 +46,7 @@
   }
 
   function pickAccent(msg) {
+    if (msg.event) return CH.eventColor(msg.event);
     const mode = config.overlay.color;
     if (CH.isHexColor(mode)) return mode;
     if (mode === "platform") {
@@ -50,6 +54,31 @@
       if (p && CH.isHexColor(p.color)) return p.color;
     }
     return CH.randomRainbow();
+  }
+
+  // Amount chip, label line and a burst of icons for cheers, subs, donations...
+  function fillEvent(event) {
+    card.classList.toggle("event", !!event);
+    amountEl.hidden = !event;
+    burst.textContent = "";
+    if (!event) return;
+    const kind = CH.eventKind(event);
+    amountEl.innerHTML = kind.icon; // trusted static SVG
+    amountEl.appendChild(document.createTextNode(event.amount));
+    labelEl.textContent = event.label;
+    const count = [0, 8, 14, 24][event.level] || 8;
+    for (let i = 0; i < count; i++) {
+      const s = document.createElement("span");
+      s.innerHTML = kind.icon; // trusted static SVG
+      const angle = ((i + Math.random() * 0.6) / count) * 2 * Math.PI;
+      const distance = 150 + Math.random() * (40 + 40 * (event.level || 1));
+      s.style.setProperty("--x", Math.cos(angle) * distance + "px");
+      s.style.setProperty("--y", Math.sin(angle) * distance + "px");
+      s.style.setProperty("--turn", Math.random() * 240 - 120 + "deg");
+      s.style.setProperty("--size", 26 + Math.random() * 22 + "px");
+      s.style.animationDelay = 0.2 + Math.random() * 0.25 + "s";
+      burst.appendChild(s);
+    }
   }
 
   function fill(msg, avatarOk) {
@@ -73,10 +102,16 @@
     platformBadge.title = (platform && platform.label) || "";
 
     const name = msg.displayName || msg.username || "";
-    nameEl.textContent = (config.overlay.showAt && !name.startsWith("@") ? "@" : "") + name;
+    // Donors type any name they like, so it isn't an @username.
+    const isUsername = msg.platform !== "donation" && name !== "Anonymous";
+    nameEl.textContent = (config.overlay.showAt && isUsername && !name.startsWith("@") ? "@" : "") + name;
 
-    CH.renderParts(textEl, msg.parts);
-    const parts = msg.parts || [];
+    fillEvent(msg.event);
+    let parts = msg.parts || [];
+    const headline = !!msg.event && !parts.some((p) => p.type === "emote" || p.text.trim());
+    if (headline) parts = [{ type: "text", text: msg.event.headline }];
+    labelEl.hidden = !msg.event || headline;
+    CH.renderParts(textEl, parts);
     const emotes = parts.filter((p) => p.type === "emote").length;
     const emoteOnly = emotes > 0 && emotes <= 5 && parts.every((p) => p.type === "emote" || !p.text.trim());
     const length = parts.reduce((n, p) => n + (p.type === "emote" ? 3 : p.text.length), 0);
@@ -128,6 +163,7 @@
 
   // Design preview in a normal browser:
   //   overlay.html?demo=twitch   (or youtube / facebook / tiktok / kick)
+  //   add &event=cheer (or sub / gift / donation) for a paid highlight
   //   add &long=1 for a long message, &avatar=<image url> for a real picture
   const q = new URLSearchParams(location.search);
   if (q.has("demo")) {
@@ -136,7 +172,9 @@
     const text = q.has("long")
       ? "Okay this is a really long message to check that the white box grows to fit everything. If someone writes a whole paragraph in chat it should wrap onto more lines and the font steps down a little so it still fits nicely on screen without covering the whole game."
       : "N2CY [Indominus Rex, Alpha]";
-    show({
+    const sample = CH.sampleMessages[q.get("event")];
+    if (sample) show(Object.assign({ id: "demo", avatar: q.get("avatar") || null }, sample));
+    else show({
       id: "demo",
       platform,
       username: "kono_d_oda",

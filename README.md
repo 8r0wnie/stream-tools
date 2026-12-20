@@ -4,7 +4,7 @@ OBS add-ons for our stream, installed and updated with one wizard.
 
 | Tool | What it does |
 |---|---|
-| **Chat Highlight** | Click a chat message in an OBS dock and it pops up on stream (avatar, @name, message, platform badge). |
+| **Chat Highlight** | Click a chat message in an OBS dock and it pops up on stream (avatar, @name, message, platform badge). Cheers, subs, gift subs and donations get their own celebration card and tab. |
 | **BaldCoin** | Viewer rewards. Viewers earn BaldCoin + XP for chatting, watching, cheering, subs and channel point redemptions. Runs inside Streamer.bot; OBS dock + leaderboard overlay; `!stats`, `!leaderboard` in chat. |
 
 ## Install on the streaming PC
@@ -40,6 +40,13 @@ installer/                   setup wizard (setup.ps1), Streamer.bot file editing
 version.json                 version + GitHub repo the updater checks
 build.ps1                    builds dist/
 ```
+
+## How Chat Highlight's paid highlights work
+
+- **Cheers, subs, gift subs:** read from Twitch chat (no login). A gift bomb shows as one card.
+- **Donations:** Streamer.bot's WebSocket server relays tips from the services connected under its
+  Integrations (`js/donations.js`). Needs Streamer.bot set up by the installer (BaldCoin ticked).
+- **Adding superchats etc.:** emit a normal message with an `event` (see `js/events.js`).
 
 ## How BaldCoin works
 

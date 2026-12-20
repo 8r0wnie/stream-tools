@@ -16,8 +16,9 @@
   <div class="toolbar">
     <span class="pill" id="obs-status"><i></i>OBS</span>
     <span class="pill" id="chat-status"><i></i>Chat</span>
+    <span class="pill" id="tip-status" hidden><i></i>Donations</span>
     <span class="spacer"></span>
-    <button id="test" class="ghost" title="Show a sample highlight to position the overlay">Test</button>
+    <button id="test" class="ghost" title="Show a sample highlight. Press again for a cheer, sub, gift and donation">Test</button>
     <button id="hide" class="ghost" title="Hide the current highlight" disabled>Hide</button>
   </div>
 
@@ -29,9 +30,15 @@
     <button id="add-overlay" class="primary">Add to current scene</button>
   </div>
 
+  <nav class="filter" id="filter">
+    <button data-filter="all" class="active">All chat</button>
+    <button data-filter="paid">Cheers, subs + donations <b id="paid-count" title="Not shown on stream yet" hidden></b></button>
+  </nav>
+
   <main id="messages" class="messages">
     <div class="empty" id="empty">Connect to a channel, then click any message to put it on screen. Click it again to hide it.</div>
   </main>
+  <div class="empty" id="empty-paid">No cheers, subs or donations yet. They'll collect here so you don't miss any.</div>
   <button id="jump" class="jump" hidden>New messages ↓</button>
 
   <script src="config.js"></script>
@@ -40,6 +47,9 @@
   <script src="js/shared/sha256.js"></script>
   <script src="js/shared/obs-ws.js"></script>
   <script src="js/shared/updates.js"></script>
+  <script src="js/shared/sb-ws.js"></script>
+  <script src="js/events.js"></script>
+  <script src="js/donations.js"></script>
   <script src="js/platforms/meta.js"></script>
   <script src="js/platforms/twitch.js"></script>
   <script src="js/platforms/planned.js"></script>

@@ -14,6 +14,10 @@ window.CHAT_HIGHLIGHT_CONFIG = {
     channel: "",
   },
 
+  // Streamer.bot's WebSocket server, for donations. null = no donations.
+  // e.g. { host: "127.0.0.1", port: 8080, password: "" }
+  streamerbot: null,
+
   overlay: {
     // Seconds a highlight stays on screen. 0 = stay until you click "Hide".
     duration: 0,
