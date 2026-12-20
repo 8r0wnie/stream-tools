@@ -292,3 +292,6 @@ button.ghost { background: transparent; padding: 3px 10px; }
 .messages.only-paid #empty { display: none; }
 #empty-paid { display: none; position: absolute; left: 0; right: 0; top: 45%; pointer-events: none; }
 .messages.only-paid:not(.has-paid) ~ #empty-paid { display: block; }
+
+#christmas { padding-left: 6px; padding-right: 6px; filter: grayscale(1); opacity: 0.6; }
+#christmas.on { filter: none; opacity: 1; }

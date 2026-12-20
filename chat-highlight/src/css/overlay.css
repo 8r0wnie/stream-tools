@@ -186,6 +186,36 @@ html, body {
   align-items: center;
 }
 
+/* ---- BaldCoin rank ----------------------------------------------------- */
+.rank {
+  position: absolute;
+  left: calc(var(--tuck) + var(--gap));
+  bottom: 100%;
+  margin-bottom: 6px;
+  padding: 1px 16px 2px;
+  border-radius: 999px;
+  background: var(--rank);
+  color: var(--on-rank);
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.rank[hidden] { display: none; }
+.card.ranked .avatar-ring { box-shadow: 0 0 0 7px var(--rank), 0 0 0 10px #fff; }
+.card.ranked-top .avatar-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -13px;
+  z-index: -1;
+  border-radius: 50%;
+  background: conic-gradient(var(--rank), #fff6c9, var(--rank), #fff6c9, var(--rank));
+  animation: frame-turn 5s linear infinite;
+}
+.card.ranked-top .avatar-ring { box-shadow: 0 0 0 3px #fff; }
+.card.in .rank { animation: pop 0.45s var(--ease-spring) 0.4s both; }
+@keyframes frame-turn { to { transform: rotate(360deg); } }
+
 /* ---- Message text (box grows to fit) ---------------------------------- */
 .text {
   font-size: 40px;

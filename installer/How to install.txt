@@ -5,7 +5,8 @@ STREAM TOOLS FOR OBS
                   and it pops up on stream.
   BaldCoin        Viewers earn BaldCoin (and XP) for chatting, watching, cheering,
                   subscribing and redeeming channel points. Runs in Streamer.bot,
-                  with a dock in OBS and an on-stream leaderboard.
+                  with a dock in OBS and an on-stream leaderboard. They can gift
+                  it to each other and spend it on your Streamer.bot actions.
 
 FIRST INSTALL
   1. Copy this whole folder to your streaming PC (anywhere is fine).
@@ -15,7 +16,8 @@ FIRST INSTALL
   4. Click Install. OBS and Streamer.bot are closed while setup works, so
      don't do this while you're live. Everything it changes is backed up first.
   5. OBS opens with two new docks, "Chat Highlight" and "BaldCoin".
-     In each, click "Add to current scene" once.
+     In each, click "Add to current scene" (BaldCoin has two: the
+     leaderboard, and alerts for level-ups, gifts and presents).
      (Can't see a dock? OBS menu: Docks > tick it.)
 
 UPDATING
@@ -29,6 +31,16 @@ CHEERS, SUBS AND DONATIONS
   TipeeeStream, Fourthwall...) in Streamer.bot under Integrations, and install
   with BaldCoin ticked so setup can link the dock to Streamer.bot.
 
+THE BALDCOIN SHOP
+  In the BaldCoin dock, open Shop > Add items and tick the Streamer.bot actions
+  viewers can buy. Set a price and the level needed, then Save shop.
+  If Streamer.bot already has that command, you choose: BaldCoin takes it over
+  (viewers now pay for it), or viewers type !buy and its name and the old
+  command stays as it is. Removing the item gives the old command back.
+
+CHRISTMAS
+  BaldCoin dock > Christmas > Turn it all on. Turn it all off when it's over.
+
 IF THE BALDCOIN DOCK SAYS THE ENGINE ISN'T WORKING
   Give it a minute after Streamer.bot opens. If the message stays:
     Start menu (or desktop) > "Stream Tools" > Repair BaldCoin.
@@ -37,10 +49,17 @@ IF THE BALDCOIN DOCK SAYS THE ENGINE ISN'T WORKING
   Balances are kept.
 
 CHAT COMMANDS (BaldCoin, answered by your Streamer.bot bot account)
-  !stats [@user]          level, BaldCoin, XP and rank
+  !baldcoin [@user]       BaldCoin, level, XP, rank and fun stats
+                          (!bald and !stats do the same)
   !leaderboard            top 5
+  !gift @user 100         give someone some of your BaldCoin
+  !shop                   what you can buy at your level
+  !buy name               buy something
+  !open                   open a present (when presents are on)
+  !naughtyornice          find out (when it's on)
   !addpoints @user 100    mods only
   !removepoints @user 50  mods only
+  All of these can be renamed in the dock: Settings > Chat commands.
 
 REQUIREMENTS
   Windows 10/11, OBS Studio 28+, Streamer.bot 1.0+ (for BaldCoin),

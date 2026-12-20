@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>BaldCoin Alerts</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap">
+  <link rel="stylesheet" href="css/alerts.css">
+</head>
+<body>
+  <div id="stage" class="stage"><div id="card" class="card" hidden></div></div>
+  <div id="present" class="present" hidden>
+    <ol id="opened" class="opened"></ol>
+    <div class="box-wrap">
+      <div id="gift-box" class="gift-box"></div>
+    </div>
+    <div class="sign">
+      <strong id="present-title"></strong>
+      <span id="present-sub"></span>
+      <div class="timer"><i id="timer"></i></div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/shared/sha256.js"></script>
+  <script src="js/shared/obs-ws.js"></script>
+  <script src="js/shared/sb-ws.js"></script>
+  <script src="js/shared/christmas.js"></script>
+  <script src="js/alerts.js"></script>
+</body>
+</html>

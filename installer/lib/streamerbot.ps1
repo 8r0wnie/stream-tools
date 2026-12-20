@@ -158,6 +158,13 @@ function Uninstall-RewardsEngine([string]$sbDir, [string]$backupDir) {
   Import-SbJsonHelper $sbDir
   New-Item -ItemType Directory -Force $backupDir | Out-Null
   Copy-Item $actionsPath (Join-Path $backupDir 'actions.json') -Force
+  # The BaldCoin shop can have switched commands off; without the engine nobody would switch them back on.
+  $commandsPath = Join-Path $sbDir 'data\commands.json'
+  if (Test-Path $commandsPath) {
+    Copy-Item $commandsPath (Join-Path $backupDir 'commands.json') -Force
+    $n = [StreamToolsSbJson]::RestoreCommands($commandsPath, (Join-Path $sbDir 'data\stream-rewards\taken-commands.json'))
+    if ($n) { Write-Log "  Switched $n Streamer.bot command(s) back on that the BaldCoin shop had replaced" }
+  }
   return [StreamToolsSbJson]::UninstallAction($actionsPath)
 }
 

@@ -63,9 +63,23 @@
     score.appendChild(small);
   }
 
+  // Christmas look, switched on in the dock's Christmas tab.
+  let christmas = false;
+  function decorate(on) {
+    if (on === christmas) return;
+    christmas = on;
+    const X = ST.christmas;
+    X.clear(board);
+    if (!on) return;
+    X.snow(board, 26, board.offsetHeight || 600, { inset: "-40px -20px -20px", zIndex: "-1" });
+    X.hat(document.getElementById("coin"), { width: "82%", left: "-8%", top: "-34%", transform: "rotate(-4deg)" });
+    X.lights(titleEl, 16, { left: "84px", right: "16px", bottom: "-11px" });
+  }
+
   function render(data) {
     const entries = (data.entries || []).slice(0, lb.count);
     board.hidden = false;
+    decorate(!!data.christmas);
     const signature = entries.map((e) => `${e.key}:${e.xp}:${e.coins}`).join("|");
     if (signature === lastSignature) return;
     const firstRender = lastSignature === "";
@@ -145,6 +159,7 @@
     let xp = [9876, 7420, 5310, 3205, 2210, 1180, 640];
     const make = () => ({
       currency: "BaldCoin",
+      christmas: q.has("christmas"),
       entries: names
         .map((n, i) => ({ key: "k" + i, name: n, login: n.toLowerCase(), xp: xp[i], coins: Math.round(xp[i] * 0.6), level: Math.floor((1 + Math.sqrt(1 + xp[i] / 12.5)) / 2), avatar: q.get("avatar") && i % 2 === 0 ? q.get("avatar") : null }))
         .sort((a, b) => b.xp - a.xp),

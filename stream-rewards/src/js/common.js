@@ -30,6 +30,12 @@
         scale: num(q.get("scale"), lb.scale || 1),
         show: (q.get("show") || lb.show || "xp") === "coins" ? "coins" : "xp",
       },
+      // Level-ups, gifts, Top Santa and presents (alerts.html)
+      alerts: {
+        position: q.get("position") || (base.alerts || {}).position || "top-center",
+        presentPosition: q.get("presentPosition") || (base.alerts || {}).presentPosition || "bottom-right",
+        scale: num(q.get("scale"), (base.alerts || {}).scale || 1),
+      },
     };
   };
 
@@ -40,6 +46,14 @@
   // Ring colors: gold, silver, bronze, then the rainbow.
   SR.RANK_COLORS = ["#FFC107", "#B8C4CC", "#D7864B", "#E53935", "#FB8C00", "#43A047", "#1E88E5", "#3949AB", "#8E24AA"];
   SR.rankColor = (rank) => SR.RANK_COLORS[(rank - 1) % SR.RANK_COLORS.length];
+
+  // Black or white text, whichever is easier to read on a #rrggbb color.
+  SR.onColor = function (hex) {
+    const n = parseInt(String(hex).replace("#", ""), 16) || 0;
+    const lin = (c) => ((c /= 255) <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    const l = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+    return 1.05 / (l + 0.05) >= 3 ? "#fff" : "#1b1b1b";
+  };
 
   // The BaldCoin: a gold coin with a shiny bald dome and a bitcoin-style B.
   SR.coinSvg =

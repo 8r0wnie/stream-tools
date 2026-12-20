@@ -25,9 +25,19 @@
     <button id="add-overlay" class="primary">Add to current scene</button>
   </div>
 
+  <div id="setup-alerts" class="banner info" hidden>
+    <span>The alerts overlay (level-ups, gifts, presents) isn't in any of your scenes yet.</span>
+    <button id="add-alerts" class="primary">Add to current scene</button>
+  </div>
+
+  <div id="own-clash" class="own-clash"></div>
+
   <nav class="tabs">
     <button data-tab="board" class="active">Leaderboard</button>
     <button data-tab="viewers">Viewers</button>
+    <button data-tab="shop">Shop</button>
+    <button data-tab="levels">Levels</button>
+    <button data-tab="christmas">Christmas</button>
     <button data-tab="settings">Settings</button>
   </nav>
 
@@ -62,6 +72,106 @@
       </div>
     </section>
 
+    <!-- Shop -->
+    <section id="tab-shop" class="tab">
+      <div id="shop-main">
+        <p class="muted small">Viewers spend BaldCoin to run your Streamer.bot actions. <b>!shop</b> in chat lists what they can get at their level.</p>
+        <div class="row">
+          <label class="check"><input id="shop-on" type="checkbox"> Shop is on</label>
+          <label class="check"><input id="shop-live" type="checkbox"> Only while live</label>
+          <span class="spacer"></span>
+          <button id="shop-add" type="button" class="primary">Add items</button>
+        </div>
+        <div id="shop-bulk" class="warn" hidden>
+          <p id="shop-bulk-text"></p>
+          <button id="bulk-take" type="button">Take all over</button>
+          <button id="bulk-buy" type="button">Use !buy for all</button>
+        </div>
+        <ul id="shop-items" class="items"></ul>
+        <div class="save-row"><span class="muted" id="shop-status"></span><button id="shop-save" type="button" class="primary" disabled>Save shop</button></div>
+      </div>
+      <div id="picker" hidden>
+        <input id="pick-search" type="search" placeholder="Search your Streamer.bot actions…" spellcheck="false" autocomplete="off">
+        <ul id="pick-list" class="pick-list"></ul>
+        <div class="save-row pick-row">
+          <label>Price <input id="pick-price" type="number" min="0" value="100"></label>
+          <label>Level <input id="pick-level" type="number" min="1" value="1"></label>
+          <button id="pick-cancel" type="button">Cancel</button>
+          <button id="pick-add" type="button" class="primary" disabled>Add</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Levels -->
+    <section id="tab-levels" class="tab">
+      <form id="levels" class="settings">
+        <fieldset>
+          <legend>How fast levels come</legend>
+          <label>Extra XP per level <input id="xp-step" data-key="LevelXpStep" type="number" min="1"></label>
+          <label>A regular earns about (XP per stream) <input id="xp-stream" type="number" min="1" value="350"></label>
+          <table class="curve"><tbody id="curve"></tbody></table>
+        </fieldset>
+        <fieldset>
+          <legend>Ranks</legend>
+          <p class="muted small">From level, color, name, shop discount %, and an action to run when someone gets there. Ranks show in !stats and on Chat Highlight cards.</p>
+          <div id="ranks"></div>
+          <button id="rank-add" type="button">Add rank</button>
+        </fieldset>
+        <fieldset>
+          <legend>Level-ups</legend>
+          <label class="check"><input data-key="LevelUpAlerts" type="checkbox"> Show on stream (alerts overlay)</label>
+          <label class="check"><input data-key="LevelUpChat" type="checkbox"> Announce in chat</label>
+          <label>Starting at level <input data-key="LevelUpMinLevel" type="number" min="2"></label>
+          <label>Also run <select id="levelup-action"></select></label>
+          <button id="test-level" type="button">Test the alert</button>
+        </fieldset>
+        <div class="save-row"><span class="muted" id="levels-status"></span><button type="submit" class="primary">Save levels</button></div>
+      </form>
+    </section>
+
+    <!-- Christmas -->
+    <section id="tab-christmas" class="tab">
+      <form id="christmas" class="settings">
+        <div class="row">
+          <button id="christmas-on" type="button" class="primary">Turn it all on</button>
+          <button id="christmas-off" type="button">Turn it all off</button>
+        </div>
+        <div class="row">
+          <button id="drop-present" type="button">Drop a present now</button>
+          <button id="top-santa" type="button">Announce Top Santa</button>
+        </div>
+        <fieldset>
+          <legend>Christmas look</legend>
+          <label class="check"><input data-key="ChristmasLook" class="switch" type="checkbox"> Hats, lights and snow on the overlays</label>
+        </fieldset>
+        <fieldset>
+          <legend>Present drops</legend>
+          <label class="check"><input data-key="PresentsEnabled" class="switch" type="checkbox"> Drop presents by themselves while live</label>
+          <label>About every (minutes) <input data-key="PresentEveryMinutes" type="number" min="0"></label>
+          <label>Time to open (sec) <input data-key="PresentOpenSeconds" type="number" min="0"></label>
+          <label>Smallest <input data-key="PresentMin" type="number" min="0"></label>
+          <label>Biggest <input data-key="PresentMax" type="number" min="0"></label>
+          <label>Jackpot <input data-key="PresentJackpot" type="number" min="0"></label>
+          <label>Jackpot chance per viewer (%) <input data-key="PresentJackpotPercent" type="number" min="0" step="0.5"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Season of giving</legend>
+          <label class="check"><input data-key="GivingEnabled" class="switch" type="checkbox"> Santa adds a bonus to gifts between viewers</label>
+          <label>Bonus (%) <input data-key="GivingBonusPercent" type="number" min="0"></label>
+          <label>Most bonus per giver, per stream <input data-key="GivingBonusLimit" type="number" min="0"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Naughty or nice</legend>
+          <label class="check"><input data-key="NiceEnabled" class="switch" type="checkbox"> Answer !naughtyornice</label>
+          <label>Chance of nice (%) <input data-key="NicePercent" type="number" min="0"></label>
+          <label>Reward for nice, once per stream <input data-key="NiceReward" type="number" min="0"></label>
+          <label class="tall">Nice lines, one per line. {name} and {currency} are filled in. <textarea data-key="NiceLines" rows="4"></textarea></label>
+          <label class="tall">Naughty lines <textarea data-key="NaughtyLines" rows="4"></textarea></label>
+        </fieldset>
+        <div class="save-row"><span class="muted" id="christmas-status"></span><button type="submit" class="primary">Save Christmas</button></div>
+      </form>
+    </section>
+
     <!-- Settings -->
     <section id="tab-settings" class="tab">
       <form id="settings" class="settings">
@@ -90,11 +200,37 @@
         <fieldset>
           <legend>Chat bot</legend>
           <label>Currency name <input data-key="CurrencyName" type="text"></label>
-          <label class="check"><input data-key="ReplyInChat" type="checkbox"> Reply to !stats / !leaderboard</label>
-          <label class="check"><input data-key="ReplyAsBot" type="checkbox"> Reply as the bot account</label>
-          <label>!stats cooldown per viewer (sec) <input data-key="StatsCooldownSeconds" type="number" min="0"></label>
+          <label class="check"><input data-key="ReplyInChat" type="checkbox"> Post in chat</label>
+          <label class="check"><input data-key="ReplyAsBot" type="checkbox"> Use Streamer.bot's bot account</label>
+          <label class="check"><input data-key="ChatGifts" type="checkbox"> Gifts between viewers</label>
+          <label class="check"><input data-key="ChatPurchases" type="checkbox"> Shop purchases</label>
+          <label class="check"><input data-key="ChatSupport" type="checkbox"> BaldCoin earned from cheers, subs and gift subs</label>
+          <label>...when it's at least <input data-key="ChatSupportMin" type="number" min="0"></label>
+          <p class="muted small">Level-up messages are under Levels.</p>
+          <button id="test-chat" type="button">Send a test message</button>
+          <label>!baldcoin cooldown per viewer (sec) <input data-key="StatsCooldownSeconds" type="number" min="0"></label>
           <label>!leaderboard cooldown (sec) <input data-key="LeaderboardCooldownSeconds" type="number" min="0"></label>
           <label>Ignored accounts (comma separated) <input data-key="IgnoredUsers" type="text"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Gifting between viewers</legend>
+          <label class="check"><input data-key="GiftEnabled" type="checkbox"> Viewers can gift BaldCoin</label>
+          <label>Smallest gift <input data-key="GiftMin" type="number" min="1"></label>
+          <label>Wait between gifts (sec) <input data-key="GiftCooldownSeconds" type="number" min="0"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Chat commands</legend>
+          <p class="muted small">For more than one word, put a space between them.</p>
+          <div id="own-taken"></div>
+          <label>My BaldCoin <input data-key="CmdStats" type="text"></label>
+          <label>Leaderboard <input data-key="CmdLeaderboard" type="text"></label>
+          <label>Gift <input data-key="CmdGift" type="text"></label>
+          <label>Shop <input data-key="CmdShop" type="text"></label>
+          <label>Buy <input data-key="CmdBuy" type="text"></label>
+          <label>Open a present <input data-key="CmdOpen" type="text"></label>
+          <label>Naughty or nice <input data-key="CmdNice" type="text"></label>
+          <label>Give points (mods) <input data-key="CmdAdd" type="text"></label>
+          <label>Take points (mods) <input data-key="CmdRemove" type="text"></label>
         </fieldset>
         <fieldset>
           <legend>Advanced</legend>
@@ -117,5 +253,6 @@
   <script src="js/shared/sb-ws.js"></script>
   <script src="js/shared/updates.js"></script>
   <script src="js/dock.js"></script>
+  <script src="js/shop.js"></script>
 </body>
 </html>

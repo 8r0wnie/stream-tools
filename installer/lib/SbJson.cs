@@ -173,6 +173,24 @@ public static class StreamToolsSbJson
         return changed;
     }
 
+    // Switches on the Streamer.bot commands that the BaldCoin shop had switched off. Returns how many.
+    public static int RestoreCommands(string commandsPath, string takenPath)
+    {
+        if (!File.Exists(commandsPath) || !File.Exists(takenPath)) return 0;
+        JArray taken = JsonConvert.DeserializeObject<JArray>(File.ReadAllText(takenPath)) ?? new JArray();
+        var ids = new HashSet<string>(taken.Select(x => (string)x["Id"]).Where(x => x != null), StringComparer.OrdinalIgnoreCase);
+        int n = 0;
+        if (ids.Count > 0)
+        {
+            JObject doc = Read(commandsPath);
+            JArray commands = doc["commands"] as JArray ?? new JArray();
+            foreach (JToken c in commands.Where(x => ids.Contains((string)x["id"] ?? ""))) { c["enabled"] = true; n++; }
+            if (n > 0) Write(commandsPath, doc);
+        }
+        File.WriteAllText(takenPath, "[]");
+        return n;
+    }
+
     // --------------------------------------------------------------- settings
 
     // Returns address, port, autoStart, enableAuth, authPassword, presentViewersEnabled.

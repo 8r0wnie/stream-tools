@@ -81,7 +81,32 @@
     }
   }
 
+  // BaldCoin rank: a tag above the name, and a fancier picture frame for higher ranks.
+  function fillRank(rank) {
+    const el = $("rank");
+    el.hidden = !rank;
+    const tier = rank ? rank.tier || 1 : 0;
+    card.classList.toggle("ranked", tier >= 3);
+    card.classList.toggle("ranked-top", tier >= 5);
+    if (!rank) return;
+    const color = CH.isHexColor(rank.color) ? rank.color : "#8D6E63";
+    card.style.setProperty("--rank", color);
+    card.style.setProperty("--on-rank", CH.contrastText(color));
+    el.textContent = `LV ${rank.level} · ${rank.name}`;
+  }
+
+  function fillChristmas(on) {
+    const X = window.StreamTools.christmas;
+    X.clear(card);
+    if (!on) return;
+    X.snow(card, 22, 420, { inset: "-70px -50px -60px", zIndex: "0" });
+    X.hat(card.querySelector(".avatar-wrap"), { width: "62%", left: "-5%", top: "-21%", transform: "rotate(-16deg)" });
+    X.lights(card.querySelector(".content"), 18, { left: "122px", right: "16px", bottom: "-13px" });
+  }
+
   function fill(msg, avatarOk) {
+    fillRank(msg.rank);
+    fillChristmas(msg.christmas);
     const accent = pickAccent(msg);
     card.style.setProperty("--accent", accent);
     card.style.setProperty("--on-accent", CH.contrastText(accent));
@@ -164,6 +189,7 @@
   // Design preview in a normal browser:
   //   overlay.html?demo=twitch   (or youtube / facebook / tiktok / kick)
   //   add &event=cheer (or sub / gift / donation) for a paid highlight
+  //   add &tier=1..7 for a BaldCoin rank, &christmas=1 for the Christmas look
   //   add &long=1 for a long message, &avatar=<image url> for a real picture
   const q = new URLSearchParams(location.search);
   if (q.has("demo")) {
@@ -173,8 +199,10 @@
       ? "Okay this is a really long message to check that the white box grows to fit everything. If someone writes a whole paragraph in chat it should wrap onto more lines and the font steps down a little so it still fits nicely on screen without covering the whole game."
       : "N2CY [Indominus Rex, Alpha]";
     const sample = CH.sampleMessages[q.get("event")];
-    if (sample) show(Object.assign({ id: "demo", avatar: q.get("avatar") || null }, sample));
+    const extras = { christmas: q.has("christmas"), rank: q.has("tier") ? { level: 20, name: "Shiny Dome", color: "#FB8C00", tier: +q.get("tier") } : null };
+    if (sample) show(Object.assign({ id: "demo", avatar: q.get("avatar") || null }, sample, extras));
     else show({
+      ...extras,
       id: "demo",
       platform,
       username: "kono_d_oda",

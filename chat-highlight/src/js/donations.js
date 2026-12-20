@@ -89,6 +89,7 @@
         host: config.host,
         port: config.port,
         password: config.password,
+        actionId: config.actionId || "b41dc0de-ba1d-4c01-8000-5e7a3e1d0001", // BaldCoin, for ranks
         events: EVENTS,
         onStatus: handlers.onStatus,
         onRawEvent(source, type, data) {

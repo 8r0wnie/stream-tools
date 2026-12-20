@@ -13,6 +13,7 @@
 
   // ---- UI helpers ------------------------------------------------------------
   function toast(text) {
+    document.querySelectorAll(".toast").forEach((old) => old.remove());
     const t = document.createElement("div");
     t.className = "toast";
     t.textContent = text;
@@ -45,8 +46,11 @@
       document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b === btn));
       document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + btn.dataset.tab));
       if (btn.dataset.tab === "settings") loadSettings();
+      if (tabLoaders[btn.dataset.tab] && sb.ready) tabLoaders[btn.dataset.tab]();
     });
   }
+  const tabLoaders = {}; // filled in by shop.js
+  const readyHooks = [];
 
   function entryRow(e, rank) {
     const li = document.createElement("li");
@@ -59,7 +63,7 @@
     const b = document.createElement("b");
     b.textContent = e.name || e.login;
     const s = document.createElement("small");
-    s.textContent = `Level ${e.level}`;
+    s.textContent = `Level ${e.level}` + (e.rankName ? " · " + e.rankName : "");
     who.append(b, s);
     const nums = document.createElement("span");
     nums.className = "nums";
@@ -98,6 +102,11 @@
       if (msg.type === "award") addActivity(msg.data);
       if (msg.type === "status") showStatus(msg.data);
       if (msg.type === "leaderboard" && !msg.requestId) scheduleBoard();
+      if (msg.type === "gift") {
+        addActivity({ amount: -msg.data.amount, name: msg.data.from.name, reason: "gave to " + msg.data.to.name + (msg.data.bonus ? ` (Santa +${msg.data.bonus})` : "") });
+        scheduleBoard();
+      }
+      if (msg.type === "purchase") addActivity({ amount: -msg.data.price, name: msg.data.name, reason: "bought " + msg.data.item });
       if (msg.type === "award" && selectedKey && msg.data.key === selectedKey) showDetail(msg.data);
     },
   });
@@ -115,6 +124,7 @@
         notice("");
         showStatus(s);
         await loadBoard();
+        readyHooks.forEach((f) => f());
         return;
       } catch (e) {
         const why = await explain(e);
@@ -184,7 +194,8 @@
     const li = document.createElement("li");
     const amt = document.createElement("span");
     amt.className = "amt";
-    amt.textContent = "+" + SR.fmt(a.amount);
+    amt.textContent = (a.amount < 0 ? "−" : "+") + SR.fmt(Math.abs(a.amount));
+    if (a.amount < 0) amt.classList.add("out");
     const who = document.createElement("b");
     who.textContent = a.name;
     const why = document.createElement("span");
@@ -228,7 +239,7 @@
     av.textContent = "";
     av.appendChild(SR.avatar(v, "#ffc107"));
     $("detail-name").textContent = v.name || v.login;
-    $("detail-sub").textContent = `Level ${v.level} · ${SR.fmt(v.xpToNext)} XP to level ${v.level + 1}`;
+    $("detail-sub").textContent = `Level ${v.level}${v.rankName ? " " + v.rankName : ""} · ${SR.fmt(v.xpToNext)} XP to level ${v.level + 1}`;
     const stats = [
       [currency, SR.fmt(v.coins)],
       ["XP", SR.fmt(v.xp)],
@@ -238,6 +249,9 @@
       ["Subs", SR.fmt(v.subs)],
       ["Gifts given", SR.fmt(v.giftsGiven)],
       ["Redemptions", SR.fmt(v.redemptions)],
+      ["Gave viewers", SR.fmt(v.given)],
+      ["Got from viewers", SR.fmt(v.received)],
+      ["Spent in shop", SR.fmt(v.spent)],
       ["First seen", new Date(v.firstSeen).toLocaleDateString()],
     ];
     const dl = $("detail-stats");
@@ -273,16 +287,36 @@
   });
 
   // ---- Settings tab ----------------------------------------------------------
-  let loadedSettings = null;
+  // Lists are comma separated in a text box, one per line in a text area.
+  function fill(form, s) {
+    for (const input of form.querySelectorAll("[data-key]")) {
+      const v = s[input.dataset.key];
+      if (input.type === "checkbox") input.checked = !!v;
+      else if (Array.isArray(v)) input.value = v.join(input.tagName === "TEXTAREA" ? "\n" : ", ");
+      else input.value = v ?? "";
+    }
+  }
+  function read(form, s) {
+    for (const input of form.querySelectorAll("[data-key]")) {
+      const key = input.dataset.key;
+      if (input.type === "checkbox") s[key] = input.checked;
+      else if (input.tagName === "TEXTAREA") s[key] = input.value.split("\n").map((x) => x.trim()).filter(Boolean);
+      else if (Array.isArray(s[key])) s[key] = input.value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+      else if (input.type === "number") s[key] = input.value === "" ? s[key] : Number(input.value);
+      else s[key] = input.value.trim() || s[key];
+    }
+    return s;
+  }
+  // Each tab changes only its own settings, on top of whatever is saved now.
+  async function save(change) {
+    const current = await sb.call("getSettings", {}, "settings", 20000);
+    const next = change(current) || current;
+    return sb.call("saveSettings", { rsSettings: JSON.stringify(next) }, "settings", 20000);
+  }
+
   async function loadSettings() {
     try {
-      loadedSettings = await sb.call("getSettings", {}, "settings");
-      for (const input of document.querySelectorAll("#settings [data-key]")) {
-        const v = loadedSettings[input.dataset.key];
-        if (input.type === "checkbox") input.checked = !!v;
-        else if (Array.isArray(v)) input.value = v.join(", ");
-        else input.value = v ?? "";
-      }
+      fill($("settings"), await sb.call("getSettings", {}, "settings"));
       $("settings-status").textContent = "";
     } catch (e) {
       $("settings-status").textContent = e.message;
@@ -291,18 +325,10 @@
 
   $("settings").addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    if (!loadedSettings) return;
-    const next = Object.assign({}, loadedSettings);
-    for (const input of document.querySelectorAll("#settings [data-key]")) {
-      const key = input.dataset.key;
-      if (input.type === "checkbox") next[key] = input.checked;
-      else if (Array.isArray(loadedSettings[key])) next[key] = input.value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-      else if (input.type === "number") next[key] = input.value === "" ? loadedSettings[key] : Number(input.value);
-      else next[key] = input.value.trim() || loadedSettings[key];
-    }
     try {
-      loadedSettings = await sb.call("saveSettings", { rsSettings: JSON.stringify(next) }, "settings");
+      fill($("settings"), await save((s) => read($("settings"), s)));
       $("settings-status").textContent = "Saved ✓";
+      readyHooks.forEach((f) => f()); // a renamed command may clash, or stop clashing
       refreshAll();
     } catch (e) {
       $("settings-status").textContent = e.message;
@@ -310,33 +336,41 @@
   });
 
   // ---- OBS: one-click overlay setup ---------------------------------------
-  const overlayPath = ST.siblingPath("leaderboard.html");
+  // The alerts overlay is only worth asking for once something uses it, so it has its own button.
+  const overlays = [
+    { path: ST.siblingPath("leaderboard.html"), name: "BaldCoin Leaderboard", row: $("setup"), button: $("add-overlay"), done: "Leaderboard" },
+    { path: ST.siblingPath("alerts.html"), name: "BaldCoin Alerts", row: $("setup-alerts"), button: $("add-alerts"), done: "Alerts" },
+  ];
   const obs = new ST.ObsBridge({
     host: config.obs.host,
     port: config.obs.port,
     password: config.obs.password,
     eventSource: SR.EVENT_SOURCE,
     onStatus(state) {
-      if (state === "connected") {
-        ST.obsHasBrowserSource(obs, overlayPath)
-          .then((has) => ($("setup").hidden = has))
-          .catch(() => {});
-      } else $("setup").hidden = true;
+      for (const o of overlays) {
+        if (state !== "connected") o.row.hidden = true;
+        else ST.obsHasBrowserSource(obs, o.path).then((has) => (o.row.hidden = has)).catch(() => {});
+      }
     },
   });
   obs.connect();
-  $("add-overlay").addEventListener("click", async () => {
-    $("add-overlay").disabled = true;
-    try {
-      const scene = await ST.obsAddBrowserSource(obs, "BaldCoin Leaderboard", overlayPath);
-      $("setup").hidden = true;
-      toast(`Leaderboard added to "${scene}".`);
-    } catch (e) {
-      toast("Couldn't add the overlay: " + e.message);
-    } finally {
-      $("add-overlay").disabled = false;
-    }
-  });
+  for (const o of overlays) {
+    o.button.addEventListener("click", async () => {
+      o.button.disabled = true;
+      try {
+        const scene = await ST.obsAddBrowserSource(obs, o.name, o.path);
+        o.row.hidden = true;
+        toast(`${o.done} added to "${scene}".`);
+      } catch (e) {
+        toast("Couldn't add the overlay: " + e.message);
+      } finally {
+        o.button.disabled = false;
+      }
+    });
+  }
+
+  window.BaldCoinDock = { sb, toast, fill, read, save, onTab: (name, load) => (tabLoaders[name] = load), onReady: (f) => readyHooks.push(f) };
+  $("test-chat").addEventListener("click", () => sb.call("testChat", {}, "tested", 15000).then(toast).catch((e) => toast(e.message)));
 
   ST.showUpdateBanner($("update"));
 })();

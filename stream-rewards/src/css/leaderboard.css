@@ -32,6 +32,8 @@ html, body {
 .stage.center-right  { align-items: center;     justify-content: flex-end; }
 
 .board {
+  position: relative;
+  z-index: 0;
   width: 560px;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
 }

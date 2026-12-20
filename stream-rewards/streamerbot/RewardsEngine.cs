@@ -23,7 +23,7 @@ using Streamer.bot.Common.Events;
 
 public class CPHInline
 {
-    public const string EngineVersion = "1.0.1";
+    public const string EngineVersion = "1.2.0";
     public const string WsSource = "stream-rewards";
 
     // ------------------------------------------------------------------ models
@@ -58,11 +58,121 @@ public class CPHInline
         public int LeaderboardCooldownSeconds = 30;
         public int LeaderboardChatSize = 5;
 
+        // Which things the bot says in chat (answers to commands always come through)
+        public bool ChatGifts = true;
+        public bool ChatPurchases = true;
+        public bool ChatSupport = true;
+        public int ChatSupportMin = 100; // coins earned
+
+        // Chat commands, so they can be renamed if Streamer.bot already uses one.
+        // Several words for the same thing are separated by spaces; the first is the one the bot mentions.
+        public string CmdStats = "!baldcoin !bald !stats";
+        public string CmdLeaderboard = "!leaderboard";
+        public string CmdAdd = "!addpoints";
+        public string CmdRemove = "!removepoints";
+        public string CmdGift = "!gift";
+        public string CmdShop = "!shop";
+        public string CmdBuy = "!buy";
+        public string CmdOpen = "!open";
+        public string CmdNice = "!naughtyornice";
+        public List<string> OwnTakeOver = new List<string>();  // Streamer.bot commands switched off so only BaldCoin answers
+        public List<string> OwnClashOk = new List<string>();   // Streamer.bot commands that may answer as well
+
+        // Levels: each level takes LevelXpStep more XP than the one before.
+        public int LevelXpStep = 70;
+        public bool LevelUpAlerts = true;
+        public bool LevelUpChat = true;
+        public int LevelUpMinLevel = 3;
+        public string LevelUpActionId = "";
+        public List<Rank> Ranks = new List<Rank> {
+            new Rank { Level = 1, Name = "Peach Fuzz", Color = "#8D6E63" },
+            new Rank { Level = 5, Name = "Buzz Cut", Color = "#43A047" },
+            new Rank { Level = 10, Name = "Thinning Out", Color = "#1E88E5", Discount = 5 },
+            new Rank { Level = 15, Name = "Combover", Color = "#8E24AA", Discount = 5 },
+            new Rank { Level = 20, Name = "Shiny Dome", Color = "#FB8C00", Discount = 10 },
+            new Rank { Level = 30, Name = "Cue Ball", Color = "#E53935", Discount = 15 },
+            new Rank { Level = 50, Name = "Grand Baldmaster", Color = "#FFC107", Discount = 20 },
+        };
+
+        // Viewers giving each other coins. XP never moves, so levels can't be bought.
+        public bool GiftEnabled = true;
+        public int GiftMin = 1;
+        public int GiftCooldownSeconds = 5;
+
+        // Shop: spend coins to run Streamer.bot actions.
+        public bool ShopEnabled = true;
+        public bool ShopOnlyWhileLive = true;
+        public List<ShopItem> Shop = new List<ShopItem>();
+
+        // Christmas (everything off until switched on in the dock)
+        public bool ChristmasLook = false;
+        public bool PresentsEnabled = false;
+        public int PresentEveryMinutes = 15;
+        public int PresentOpenSeconds = 60;
+        public int PresentMin = 20;
+        public int PresentMax = 100;
+        public int PresentJackpot = 500;
+        public double PresentJackpotPercent = 5;
+        public bool GivingEnabled = false;
+        public int GivingBonusPercent = 25;
+        public int GivingBonusLimit = 250;
+        public bool NiceEnabled = false;
+        public int NiceReward = 25;
+        public int NicePercent = 75;
+        public List<string> NiceLines = new List<string> {
+            "{name} is on the NICE list! Santa checked it twice.",
+            "{name} is NICE. Santa says the cookies were excellent.",
+            "{name} is NICE! The reindeer voted unanimously.",
+            "{name} is NICE. Even the Elf on the Shelf had nothing to report.",
+        };
+        public List<string> NaughtyLines = new List<string> {
+            "{name} is NAUGHTY. Santa saw what happened to the last cookie.",
+            "{name} is NAUGHTY. Coal prices are looking good this year, though.",
+            "{name} is NAUGHTY, but there's still time to share some {currency}.",
+            "{name} is NAUGHTY. The elves have a whole folder.",
+        };
+
         public List<string> IgnoredUsers = new List<string> {
             "streamelements", "nightbot", "moobot", "streamlabs", "fossabot", "wizebot",
             "sery_bot", "soundalerts", "kofistreambot", "streamerbot", "commanderroot", "blerp"
         };
     }
+
+    public class Rank
+    {
+        public int Level = 1;
+        public string Name = "";
+        public string Color = "#888888";
+        public int Discount;            // percent off in the shop
+        public string ActionId = "";    // Streamer.bot action to run when someone reaches it
+    }
+
+    public class ShopItem
+    {
+        public string Id;
+        public string Word = "";        // what viewers type, without the "!"
+        public string Name = "";
+        public string ActionId = "";
+        public long Price = 100;
+        public int MinLevel = 1;
+        public int Cooldown = 30;       // seconds, for everyone
+        public int UserCooldown;        // seconds, per viewer
+        public bool Enabled = true;
+        public bool Direct = true;      // "!word" works; otherwise only "!buy word"
+        public bool ModsFree = true;
+        public List<string> TakeOver = new List<string>(); // Streamer.bot commands switched off while this is in the shop
+    }
+
+    public class TakenCommand { public string Id; public string Name; }
+
+    private class Present
+    {
+        public string Id;
+        public DateTime EndsUtc;
+        public Dictionary<string, long> Opened = new Dictionary<string, long>();
+    }
+
+    private class LevelUp { public Viewer V; public int From; }
 
     public class Viewer
     {
@@ -90,6 +200,14 @@ public class CPHInline
         // watch-time accounting
         public long WatchBankSeconds;
         public DateTime LastPresentUtc;
+        // gifting and shop
+        public long Given;
+        public long Received;
+        public long Spent;
+        public string GiveSession;
+        public long GivenSession;
+        public long GiveBonusSession;
+        public string NiceSession;
     }
 
     public class EngineState
@@ -130,6 +248,15 @@ public class CPHInline
     private Task<bool> obsCheck;
     private DateTime obsCheckedUtc = DateTime.MinValue;
     private bool obsStreaming;
+    private readonly Random random = new Random();
+    private readonly List<LevelUp> levelUps = new List<LevelUp>();
+    private Present present;
+    private DateTime nextPresentUtc = DateTime.MinValue;
+    private DateTime presentCheckUtc = DateTime.MinValue;
+    private Dictionary<string, ShopItem> shopWords = new Dictionary<string, ShopItem>();
+    private bool takeoversDone;
+    private DateTime takeoverRetryUtc = DateTime.MinValue;
+    private int ticks;
 
     // --------------------------------------------------------------- lifecycle
 
@@ -138,7 +265,7 @@ public class CPHInline
         // If loading fails, Execute tries again and tells the dock why.
         try { lock (gate) { EnsureLoaded(); } }
         catch (Exception ex) { CPH.LogError("[StreamRewards] could not load: " + ex); }
-        flushTimer = new Timer(_ => { lock (gate) { Flush(false); } }, null, 3000, 3000);
+        flushTimer = new Timer(_ => Tick(), null, 1000, 1000);
     }
 
     public void Dispose()
@@ -155,8 +282,9 @@ public class CPHInline
             {
                 EnsureLoaded();
                 string api = Arg("rsCommand");
-                if (!string.IsNullOrEmpty(api)) { HandleApi(api); return true; }
-                Dispatch(ResolveEventType());
+                if (!string.IsNullOrEmpty(api)) HandleApi(api);
+                else Dispatch(ResolveEventType());
+                FinishLevelUps();
             }
         }
         catch (Exception ex)
@@ -166,6 +294,21 @@ public class CPHInline
             if (!string.IsNullOrEmpty(requestId)) Broadcast("error", JToken.FromObject("The rewards engine hit an error: " + ex.Message), requestId);
         }
         return true;
+    }
+
+    // Once a second. An exception on a timer thread would take Streamer.bot down, so nothing gets out.
+    private void Tick()
+    {
+        if (!Monitor.TryEnter(gate)) return; // busy with an event; try again next second
+        try
+        {
+            if (store == null) return;
+            if (!takeoversDone && DateTime.UtcNow >= takeoverRetryUtc) ApplyTakeovers();
+            PresentTick();
+            if (++ticks % 3 == 0) Flush(false);
+        }
+        catch (Exception ex) { CPH.LogError("[StreamRewards] timer: " + ex); }
+        finally { Monitor.Exit(gate); }
     }
 
     private EventType ResolveEventType()
@@ -244,7 +387,9 @@ public class CPHInline
         if (bits <= 0) return;
         Viewer v = GetViewer(userId, Arg("userName"), Arg("user"));
         v.Bits += bits;
-        Award(v, (long)Math.Round(bits * settings.PointsPerBit), "cheered " + bits + " bits");
+        long coins = (long)Math.Round(bits * settings.PointsPerBit);
+        Award(v, coins, "cheered " + bits + " bits");
+        Thank(v, "cheered " + Fmt(bits) + (bits == 1 ? " bit" : " bits"), coins);
     }
 
     private void OnSub(string kind)
@@ -254,6 +399,7 @@ public class CPHInline
         Viewer v = GetViewer(userId, Arg("userName"), Arg("user"));
         v.Subs++;
         Award(v, SubValue(Arg("tier")), kind + " (" + TierLabel(Arg("tier")) + ")");
+        Thank(v, (kind == "resub" ? "resubscribed (" : "subscribed (") + TierLabel(Arg("tier")) + ")", SubValue(Arg("tier")));
     }
 
     private void OnGiftSub()
@@ -268,6 +414,8 @@ public class CPHInline
             Viewer g = GetViewer(gifterId, Arg("userName"), Arg("user"));
             g.GiftsGiven++;
             Award(g, value, "gifted a sub to " + (Arg("recipientUser") ?? "someone"));
+            bool also = settings.GiftRecipientPoints > 0 && !string.IsNullOrEmpty(Arg("recipientUserId"));
+            Thank(g, "gifted a sub to @" + (Arg("recipientUser") ?? "someone"), value, also ? " " + Arg("recipientUser") + " gets " + Fmt(settings.GiftRecipientPoints) + " too." : "");
         }
         string rid = Arg("recipientUserId");
         if (settings.GiftRecipientPoints > 0 && !string.IsNullOrEmpty(rid))
@@ -287,6 +435,7 @@ public class CPHInline
         Viewer g = GetViewer(userId, Arg("userName"), Arg("user"));
         g.GiftsGiven += gifts;
         Award(g, gifts * SubValue(Arg("tier")), "gifted " + gifts + " subs");
+        Thank(g, "gifted " + Fmt(gifts) + (gifts == 1 ? " sub" : " subs"), gifts * SubValue(Arg("tier")), settings.GiftRecipientPoints > 0 ? " Everyone who got one gets " + Fmt(settings.GiftRecipientPoints) + " too." : "");
     }
 
     private void OnRedemption()
@@ -354,6 +503,7 @@ public class CPHInline
 
     private void OnOffline()
     {
+        if (settings.GivingEnabled) AnnounceTopSanta();
         store.State.Live = false;
         store.State.LastOfflineUtc = DateTime.UtcNow;
         dirty = true;
@@ -369,7 +519,7 @@ public class CPHInline
         string cmd = parts[0].ToLowerInvariant();
         bool isMod = ArgBool("isModerator") || userId == BroadcasterId() || (Arg("userType") ?? "") == "broadcaster";
 
-        if (cmd == "!stats")
+        if (Is(cmd, settings.CmdStats))
         {
             if (OnCooldown("stats:" + userId, settings.StatsCooldownSeconds)) return;
             Viewer target = parts.Length > 1 ? FindViewer(parts[1]) : FindViewer(login);
@@ -380,12 +530,9 @@ public class CPHInline
                     : "@" + name + " you don't have any " + settings.CurrencyName + " yet. Chat and hang out to earn some!", msgId);
                 return;
             }
-            int rank = RankOf(target);
-            Reply("@" + target.Name + ": Level " + LevelFor(target.Xp) + " | " + Fmt(target.Coins) + " " + settings.CurrencyName
-                + " | " + Fmt(target.Xp) + " XP | #" + rank + " of " + Fmt(store.Viewers.Count)
-                + " | " + XpToNext(target.Xp) + " XP to level " + (LevelFor(target.Xp) + 1), msgId);
+            Reply(StatsText(target), msgId);
         }
-        else if (cmd == "!leaderboard")
+        else if (Is(cmd, settings.CmdLeaderboard))
         {
             if (OnCooldown("leaderboard", settings.LeaderboardCooldownSeconds)) return;
             var top = Ranked().Take(Math.Max(1, settings.LeaderboardChatSize)).ToList();
@@ -398,7 +545,7 @@ public class CPHInline
             }
             Reply(sb.ToString(), msgId);
         }
-        else if (cmd == "!addpoints" || cmd == "!removepoints")
+        else if (Is(cmd, settings.CmdAdd) || Is(cmd, settings.CmdRemove))
         {
             if (!isMod) return;
             long amount;
@@ -409,10 +556,459 @@ public class CPHInline
             }
             Viewer target = FindViewer(parts[1]);
             if (target == null) { Reply("I don't know " + parts[1].TrimStart('@') + " yet. They need to chat first.", msgId); return; }
-            long delta = cmd == "!addpoints" ? amount : -amount;
+            long delta = Is(cmd, settings.CmdAdd) ? amount : -amount;
             Adjust(target, delta, delta, cmd + " by " + name);
             Reply("@" + target.Name + " now has " + Fmt(target.Coins) + " " + settings.CurrencyName + " (" + (delta > 0 ? "+" : "") + Fmt(delta) + ").", msgId);
         }
+        else if (settings.GiftEnabled && Is(cmd, settings.CmdGift)) GiftCoins(userId, login, name, parts, msgId);
+        else if (settings.ShopEnabled && Is(cmd, settings.CmdShop)) ListShop(userId, login, name, parts, msgId);
+        else if (settings.ShopEnabled && Is(cmd, settings.CmdBuy))
+        {
+            ShopItem item = parts.Length > 1 ? FindItem(parts[1].TrimStart('!'), false) : null;
+            if (item != null) Buy(item, userId, login, name, string.Join(" ", parts.Skip(2)), isMod, msgId);
+            else if (!OnCooldown("buyhelp:" + userId, 10)) Reply("Type " + Main(settings.CmdShop) + " to see what you can get, then " + Main(settings.CmdBuy) + " and its name.", msgId);
+        }
+        else if (Is(cmd, settings.CmdOpen) && (present != null || settings.PresentsEnabled)) OpenPresent(userId, login, name, msgId);
+        else if (settings.NiceEnabled && Is(cmd, settings.CmdNice)) NaughtyOrNice(userId, login, name, parts, msgId);
+        else if (settings.ShopEnabled)
+        {
+            ShopItem item = FindItem(cmd.Substring(1), true);
+            if (item != null) Buy(item, userId, login, name, string.Join(" ", parts.Skip(1)), isMod, msgId);
+        }
+    }
+
+    private static bool Is(string cmd, string names) { return Words(names).Contains(cmd.ToLowerInvariant()); }
+    private static string[] Words(string names) { return (names ?? "").ToLowerInvariant().Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries); }
+    private static string Main(string names) { return Words(names).FirstOrDefault() ?? ""; }
+
+    private string StatsText(Viewer v)
+    {
+        int level = LevelFor(v.Xp);
+        var ranked = Ranked().ToList();
+        int place = ranked.IndexOf(v);
+        var parts = new List<string> {
+            Fmt(v.Coins) + " " + settings.CurrencyName,
+            ("Level " + level + " " + RankFor(level).Name).Trim() + " (" + Fmt(v.Xp) + " XP, " + Fmt(XpToNext(v.Xp)) + " to level " + (level + 1) + ")",
+        };
+        if (place >= 0) parts.Add("#" + (place + 1) + " of " + Fmt(ranked.Count));
+        if (v.WatchSeconds >= 60) parts.Add("Watched " + (v.WatchSeconds >= 3600 ? Fmt(v.WatchSeconds / 3600) + "h " : "") + v.WatchSeconds / 60 % 60 + "m");
+        if (v.Messages > 0) parts.Add(Fmt(v.Messages) + (v.Messages == 1 ? " message" : " messages"));
+
+        // One more, different each time.
+        var fun = new List<string> { "Dome shine: " + Math.Min(100, level * 2) + "%" };
+        if (place > 0) fun.Add(Fmt(ranked[place - 1].Xp - v.Xp + 1) + " XP to pass " + ranked[place - 1].Name);
+        if (place == 0 && ranked.Count > 1 && v.Xp > ranked[1].Xp) fun.Add("Baldest of them all, " + Fmt(v.Xp - ranked[1].Xp) + " XP ahead of " + ranked[1].Name);
+        Rank next = settings.Ranks.FirstOrDefault(x => x.Level > level);
+        if (next != null) fun.Add("Next rank: " + next.Name + " at level " + next.Level);
+        if (v.Given > 0) fun.Add("Gave " + Fmt(v.Given) + " to other viewers");
+        if (v.Received > 0) fun.Add("Got " + Fmt(v.Received) + " from other viewers");
+        if (v.Spent > 0) fun.Add("Spent " + Fmt(v.Spent) + " in the shop");
+        if (v.Bits > 0) fun.Add("Cheered " + Fmt(v.Bits) + " bits");
+        if (v.GiftsGiven > 0) fun.Add("Gifted " + Fmt(v.GiftsGiven) + (v.GiftsGiven == 1 ? " sub" : " subs"));
+        if (v.FirstSeenUtc != DateTime.MinValue) fun.Add("Shining here since " + v.FirstSeenUtc.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture));
+        parts.Add(fun[random.Next(fun.Count)]);
+        return "@" + v.Name + ": " + string.Join(" | ", parts);
+    }
+
+    // "@Bo cheered 500 bits and earned 500 BaldCoin!"
+    private void Thank(Viewer v, string did, long earned, string extra = "")
+    {
+        if (settings.ChatSupport && earned > 0 && earned >= settings.ChatSupportMin)
+            Say("@" + v.Name + " " + did + " and earned " + Fmt(earned) + " " + settings.CurrencyName + "!" + extra);
+    }
+
+    // ---------------------------------------------------------------- gifting
+
+    private void GiftCoins(string userId, string login, string name, string[] parts, string msgId)
+    {
+        long amount = 0;
+        string to = null;
+        foreach (string p in parts.Skip(1))
+        {
+            long n;
+            if (amount == 0 && !p.StartsWith("@") && long.TryParse(p.Replace(",", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && n != 0) amount = n;
+            else if (to == null) to = p;
+        }
+        if (OnCooldown("gift:" + userId, settings.GiftCooldownSeconds)) return;
+        if (to == null || amount <= 0) { Reply("To share " + settings.CurrencyName + ": " + Main(settings.CmdGift) + " @name 100", msgId); return; }
+        if (IsIgnored(userId, login)) return;
+        if (amount < settings.GiftMin) { Reply("The smallest gift is " + Fmt(settings.GiftMin) + " " + settings.CurrencyName + ".", msgId); return; }
+        Viewer from = GetViewer(userId, login, name);
+        Viewer target = FindViewer(to);
+        if (target == null) { Reply("I don't know " + to.TrimStart('@') + " yet. They need to chat first.", msgId); return; }
+        if (target == from) { Reply("Nice try! You can't gift yourself.", msgId); return; }
+        if (IsIgnored(target.UserId, target.Login)) { Reply(target.Name + " can't hold " + settings.CurrencyName + ".", msgId); return; }
+        if (from.Coins < amount) { Reply("You have " + Fmt(from.Coins) + " " + settings.CurrencyName + ", so you can't gift " + Fmt(amount) + ".", msgId); return; }
+
+        string session = CurrentSession();
+        if (from.GiveSession != session) { from.GiveSession = session; from.GivenSession = 0; from.GiveBonusSession = 0; }
+        long bonus = 0;
+        if (settings.GivingEnabled && CanEarn())
+        {
+            // Limited per giver, so passing the same coins back and forth isn't a money machine.
+            long left = Math.Max(0, settings.GivingBonusLimit - from.GiveBonusSession);
+            bonus = Math.Min(left, (long)Math.Floor(Math.Min(amount, 1000000) * Math.Max(0, settings.GivingBonusPercent) / 100.0));
+            from.GiveBonusSession += bonus;
+        }
+        from.Coins -= amount;
+        from.Given += amount;
+        from.GivenSession += amount;
+        target.Coins += amount + bonus;
+        target.Received += amount + bonus;
+        dirty = true;
+        boardDirty = true;
+        Log("gift", from.Key, -amount, 0, "gift to " + target.Key);
+        Log("gift", target.Key, amount + bonus, 0, "gift from " + from.Key + (bonus > 0 ? " (bonus " + bonus + ")" : ""));
+        Flush(true);
+        Broadcast("gift", new JObject { ["from"] = ViewerObject(from), ["to"] = ViewerObject(target), ["amount"] = amount, ["bonus"] = bonus, ["festive"] = settings.GivingEnabled });
+        if (settings.ChatGifts) Reply("@" + from.Name + " gave @" + target.Name + " " + Fmt(amount) + " " + settings.CurrencyName
+            + (bonus > 0 ? ", and Santa added " + Fmt(bonus) : "") + "! " + target.Name + " now has " + Fmt(target.Coins) + ".", msgId);
+    }
+
+    // ------------------------------------------------------------------- shop
+
+    private ShopItem FindItem(string word, bool direct)
+    {
+        word = (word ?? "").ToLowerInvariant();
+        if (word == "") return null;
+        ShopItem item = settings.Shop.FirstOrDefault(i => i.Enabled && (i.Direct || !direct) && i.Word == word);
+        if (item == null) shopWords.TryGetValue(word, out item);
+        return item;
+    }
+
+    private long PriceFor(ShopItem item, int level)
+    {
+        return (long)Math.Ceiling(item.Price * (100 - RankFor(level).Discount) / 100.0);
+    }
+
+    private void Buy(ShopItem item, string userId, string login, string name, string input, bool isMod, string msgId)
+    {
+        bool free = userId == BroadcasterId() || (isMod && item.ModsFree);
+        if (!free && IsIgnored(userId, login)) return;
+        if (settings.ShopOnlyWhileLive && !free && !CanEarn())
+        {
+            if (!OnCooldown("shopclosed", 30)) Reply("The " + settings.CurrencyName + " shop opens when the stream is live.", msgId);
+            return;
+        }
+        Viewer v = free ? null : GetViewer(userId, login, name);
+        int level = v == null ? 0 : LevelFor(v.Xp);
+        long price = v == null ? 0 : PriceFor(item, level);
+        if (v != null && level < item.MinLevel)
+        {
+            if (!OnCooldown("no:" + userId, 5)) Reply("@" + name + " " + item.Name + " unlocks at level " + item.MinLevel + ". You're level " + level + ".", msgId);
+            return;
+        }
+        if (v != null)
+        {
+            int wait = Math.Max(CooldownLeft("item:" + item.Id), CooldownLeft("item:" + item.Id + ":" + userId));
+            if (wait > 0)
+            {
+                if (!OnCooldown("no:" + userId, 5)) Reply("@" + name + " " + item.Name + " is ready again in " + (wait < 90 ? wait + " seconds" : (wait + 59) / 60 + " minutes") + ".", msgId);
+                return;
+            }
+            if (v.Coins < price)
+            {
+                if (!OnCooldown("no:" + userId, 5)) Reply("@" + name + " " + item.Name + " costs " + Fmt(price) + " " + settings.CurrencyName + ". You have " + Fmt(v.Coins) + ".", msgId);
+                return;
+            }
+        }
+        // Run first, then charge: if Streamer.bot can't run it, nobody pays.
+        if (!RunShopAction(item, userId, login, name, input, price))
+        {
+            CPH.LogWarn("[StreamRewards] shop item '" + item.Name + "': its action is missing or switched off");
+            if (!OnCooldown("no:" + userId, 5)) Reply("@" + name + " " + item.Name + " isn't working right now, so you weren't charged.", msgId);
+            return;
+        }
+        if (v == null) return;
+        v.Coins -= price;
+        v.Spent += price;
+        dirty = true;
+        boardDirty = true;
+        if (item.Cooldown > 0) cooldowns["item:" + item.Id] = DateTime.UtcNow.AddSeconds(item.Cooldown);
+        if (item.UserCooldown > 0) cooldowns["item:" + item.Id + ":" + userId] = DateTime.UtcNow.AddSeconds(item.UserCooldown);
+        Log("spend", v.Key, -price, 0, "bought " + item.Name);
+        Flush(true);
+        var evt = ViewerObject(v);
+        evt["item"] = item.Name;
+        evt["price"] = price;
+        Broadcast("purchase", evt);
+        if (settings.ChatPurchases) Reply("@" + name + " got " + item.Name + " for " + Fmt(price) + " " + settings.CurrencyName + ". " + Fmt(v.Coins) + " left.", msgId);
+    }
+
+    // The action sees the same details as if the viewer had used a Streamer.bot command.
+    private bool RunShopAction(ShopItem item, string userId, string login, string name, string input, long price)
+    {
+        CPH.SetArgument("command", "!" + item.Word);
+        CPH.SetArgument("rawInput", input);
+        string[] words = input.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < words.Length && i < 10; i++) CPH.SetArgument("input" + i, words[i]);
+        CPH.SetArgument("shopItem", item.Name);
+        CPH.SetArgument("shopPrice", price);
+        return RunFor(item.ActionId, userId, login, name);
+    }
+
+    private bool RunFor(string actionId, string userId, string login, string name)
+    {
+        Guid id;
+        if (!Guid.TryParse(actionId ?? "", out id)) return false;
+        var action = CPH.GetActions().FirstOrDefault(a => a.Id == id);
+        if (action == null || !action.Enabled) return false;
+        CPH.SetArgument("user", name);
+        CPH.SetArgument("userName", login);
+        CPH.SetArgument("userId", userId);
+        return CPH.RunActionById(actionId, false);
+    }
+
+    private void ListShop(string userId, string login, string name, string[] parts, string msgId)
+    {
+        if (OnCooldown("shop:" + userId, 5)) return;
+        Viewer v = FindViewer(login);
+        int level = v == null ? 1 : LevelFor(v.Xp);
+        var open = settings.Shop.Where(i => i.Enabled && i.MinLevel <= level).OrderBy(i => i.Price).ThenBy(i => i.Word)
+            .Select(i => (i.Direct ? "!" + i.Word : Main(settings.CmdBuy) + " " + i.Word) + " " + Fmt(PriceFor(i, level))).ToList();
+        ShopItem next = settings.Shop.Where(i => i.Enabled && i.MinLevel > level).OrderBy(i => i.MinLevel).FirstOrDefault();
+        if (open.Count == 0 && next == null) { Reply("The shop is empty right now. Save up!", msgId); return; }
+
+        var pages = new List<string>();
+        foreach (string s in open)
+        {
+            if (pages.Count == 0 || pages[pages.Count - 1].Length + s.Length > 330) pages.Add(s);
+            else pages[pages.Count - 1] += " | " + s;
+        }
+        int page = 1;
+        if (parts.Length > 1) int.TryParse(parts[1], out page);
+        page = Math.Max(1, Math.Min(Math.Max(1, pages.Count), page));
+        int off = RankFor(level).Discount;
+        string text = "Level " + level + " shop" + (pages.Count > 1 ? " (" + page + "/" + pages.Count + ")" : "") + (off > 0 ? ", " + off + "% off" : "") + ": ";
+        text += pages.Count > 0 ? pages[page - 1] : "nothing yet";
+        if (page < pages.Count) text += " | more: " + Main(settings.CmdShop) + " " + (page + 1);
+        else if (next != null) text += " | next unlock at level " + next.MinLevel + ": " + next.Name;
+        Reply(text, msgId);
+    }
+
+    // Switches off the Streamer.bot commands the shop replaces, and puts back the ones it no longer needs.
+    // The list is on disk before anything changes, so they can always be put back (also by the uninstaller).
+    private void ApplyTakeovers()
+    {
+        takeoverRetryUtc = DateTime.UtcNow.AddSeconds(15);
+        string file = Path.Combine(dataDir, "taken-commands.json");
+        var taken = new List<TakenCommand>();
+        if (File.Exists(file)) taken = JsonConvert.DeserializeObject<List<TakenCommand>>(File.ReadAllText(file)) ?? taken;
+        var items = settings.ShopEnabled ? settings.Shop.Where(i => i.Enabled && i.Direct).ToList() : new List<ShopItem>();
+        var wanted = new HashSet<string>(items.SelectMany(i => i.TakeOver), StringComparer.OrdinalIgnoreCase);
+        var commands = CPH.GetCommands();
+        // Commands that share a word with one of BaldCoin's own, for as long as they do.
+        var mine = new HashSet<string>(typeof(RewardSettings).GetFields().Where(x => x.Name.StartsWith("Cmd")).SelectMany(x => Words((string)x.GetValue(settings))).Select(x => x.Substring(1)));
+        foreach (var c in commands.Where(x => settings.OwnTakeOver.Any(id => Same(id, x.Id.ToString())) && CommandWords(x.Commands).Any(mine.Contains))) wanted.Add(c.Id.ToString());
+        if (commands.Count == 0 && (wanted.Count > 0 || taken.Count > 0 || settings.OwnTakeOver.Count > 0)) return; // Streamer.bot hasn't loaded them yet
+
+        var off = commands.Where(c => wanted.Contains(c.Id.ToString()) && c.Enabled).ToList();
+        foreach (var c in off) if (!taken.Any(x => Same(x.Id, c.Id.ToString()))) taken.Add(new TakenCommand { Id = c.Id.ToString(), Name = c.Name });
+        File.WriteAllText(file, JsonConvert.SerializeObject(taken));
+        foreach (var c in off) { CPH.DisableCommand(c.Id.ToString()); CPH.LogInfo("[StreamRewards] the shop now handles the command " + c.Name); }
+        var back = taken.Where(x => !wanted.Contains(x.Id)).ToList();
+        foreach (var x in back)
+        {
+            if (commands.Any(c => Same(c.Id.ToString(), x.Id))) CPH.EnableCommand(x.Id);
+            CPH.LogInfo("[StreamRewards] gave the command " + x.Name + " back to Streamer.bot");
+            taken.Remove(x);
+        }
+        if (back.Count > 0) File.WriteAllText(file, JsonConvert.SerializeObject(taken));
+
+        // Every way the old command could be typed keeps working.
+        var words = new Dictionary<string, ShopItem>();
+        foreach (var item in items)
+            foreach (var c in commands.Where(x => item.TakeOver.Any(id => Same(id, x.Id.ToString()))))
+                foreach (string w in CommandWords(c.Commands))
+                    if (!words.ContainsKey(w)) words[w] = item;
+        shopWords = words;
+        takeoversDone = true;
+    }
+
+    private static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+
+    private static IEnumerable<string> CommandWords(IEnumerable<string> lines)
+    {
+        return (lines ?? new string[0]).SelectMany(l => (l ?? "").Split('\r', '\n')).Select(l => l.Trim().ToLowerInvariant())
+            .Where(l => l.Length > 1 && l[0] == '!' && l.IndexOf(' ') < 0).Select(l => l.Substring(1)).Distinct();
+    }
+
+    // Everything the dock needs to set up the shop: actions, which commands start them, and who may use those.
+    private JObject CatalogObject()
+    {
+        var starts = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase); // action -> command ids
+        var limited = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);      // command -> groups
+        string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
+        try
+        {
+            foreach (JToken a in JObject.Parse(File.ReadAllText(Path.Combine(dir, "actions.json")))["actions"] ?? new JArray())
+                starts[(string)a["id"] ?? ""] = (a["triggers"] as JArray ?? new JArray()).Where(x => (int?)x["type"] == 401).Select(x => (string)x["commandId"]).Where(x => x != null).ToList();
+            foreach (JToken c in JObject.Parse(File.ReadAllText(Path.Combine(dir, "commands.json")))["commands"] ?? new JArray())
+                limited[(string)c["id"] ?? ""] = string.Join(", ", (c["permittedGroups"] as JArray ?? new JArray()).Select(x => (string)x));
+        }
+        catch (Exception ex) { CPH.LogWarn("[StreamRewards] could not match commands to actions: " + ex.Message); }
+
+        var actions = new JArray();
+        foreach (var a in CPH.GetActions().Where(x => !Same(x.Id.ToString(), "b41dc0de-ba1d-4c01-8000-5e7a3e1d0001")).OrderBy(x => x.Group).ThenBy(x => x.Name))
+        {
+            List<string> ids;
+            starts.TryGetValue(a.Id.ToString(), out ids);
+            actions.Add(new JObject { ["id"] = a.Id.ToString(), ["name"] = a.Name, ["group"] = a.Group ?? "", ["enabled"] = a.Enabled, ["commands"] = JArray.FromObject(ids ?? new List<string>()) });
+        }
+        var commands = new JArray();
+        foreach (var c in CPH.GetCommands().Where(x => x.Mode == 0))
+        {
+            var words = CommandWords(c.Commands).ToList();
+            if (words.Count == 0) continue;
+            string groups;
+            limited.TryGetValue(c.Id.ToString(), out groups);
+            commands.Add(new JObject { ["id"] = c.Id.ToString(), ["name"] = c.Name, ["enabled"] = c.Enabled, ["words"] = JArray.FromObject(words), ["groups"] = groups ?? "" });
+        }
+        return new JObject { ["actions"] = actions, ["commands"] = commands };
+    }
+
+    // -------------------------------------------------------------- christmas
+
+    private void PresentTick()
+    {
+        DateTime now = DateTime.UtcNow;
+        if (present != null && now >= present.EndsUtc) ClosePresent();
+        if (!settings.PresentsEnabled) { nextPresentUtc = DateTime.MinValue; return; }
+        if (present != null || now < presentCheckUtc) return;
+        presentCheckUtc = now.AddSeconds(5);
+        if (!CanEarn()) { nextPresentUtc = DateTime.MinValue; return; }
+        if (nextPresentUtc != DateTime.MinValue && now < nextPresentUtc) return;
+        bool due = nextPresentUtc != DateTime.MinValue;
+        // A little random, so nobody can set a timer for it.
+        nextPresentUtc = now.AddMinutes(Math.Max(1, settings.PresentEveryMinutes) * (0.8 + random.NextDouble() * 0.4));
+        if (due) DropPresent();
+    }
+
+    private void DropPresent()
+    {
+        int seconds = Math.Max(10, settings.PresentOpenSeconds);
+        present = new Present { Id = Guid.NewGuid().ToString("N"), EndsUtc = DateTime.UtcNow.AddSeconds(seconds) };
+        Broadcast("present", new JObject { ["id"] = present.Id, ["seconds"] = seconds, ["command"] = Main(settings.CmdOpen) });
+        Say("A present just landed! Type " + Main(settings.CmdOpen) + " in the next " + seconds + " seconds to see what's inside.");
+    }
+
+    private void OpenPresent(string userId, string login, string name, string msgId)
+    {
+        if (IsIgnored(userId, login)) return;
+        if (present == null || DateTime.UtcNow >= present.EndsUtc)
+        {
+            if (!OnCooldown("nopresent", 30)) Reply("No presents to open right now. Keep an eye out!", msgId);
+            return;
+        }
+        Viewer v = GetViewer(userId, login, name);
+        if (present.Opened.ContainsKey(v.Key)) return;
+        bool jackpot = random.NextDouble() * 100 < settings.PresentJackpotPercent;
+        int low = Math.Max(1, settings.PresentMin), high = Math.Max(low, settings.PresentMax);
+        long amount = jackpot ? Math.Max(1, settings.PresentJackpot) : random.Next(low, high + 1);
+        present.Opened[v.Key] = amount;
+        Award(v, amount, jackpot ? "opened a present: JACKPOT" : "opened a present");
+        var evt = ViewerObject(v);
+        evt["id"] = present.Id;
+        evt["amount"] = amount;
+        evt["jackpot"] = jackpot;
+        Broadcast("presentOpened", evt);
+        if (jackpot) Say("JACKPOT! @" + v.Name + " unwrapped " + Fmt(amount) + " " + settings.CurrencyName + "!");
+    }
+
+    private void ClosePresent()
+    {
+        Present p = present;
+        present = null;
+        Viewer best = null;
+        if (p.Opened.Count > 0) store.Viewers.TryGetValue(p.Opened.OrderByDescending(x => x.Value).First().Key, out best);
+        var evt = new JObject { ["id"] = p.Id, ["count"] = p.Opened.Count, ["total"] = p.Opened.Values.Sum() };
+        if (best != null) { evt["best"] = best.Name; evt["bestAmount"] = p.Opened[best.Key]; }
+        Broadcast("presentEnd", evt);
+        if (best != null) Say("Present opened by " + p.Opened.Count + (p.Opened.Count == 1 ? " viewer" : " viewers") + "! Biggest surprise: @" + best.Name + " with " + Fmt(p.Opened[best.Key]) + " " + settings.CurrencyName + ".");
+    }
+
+    // The same answer all stream long: it's a list, after all.
+    private void NaughtyOrNice(string userId, string login, string name, string[] parts, string msgId)
+    {
+        if (OnCooldown("nice:" + userId, 15)) return;
+        Viewer about = parts.Length > 1 ? FindViewer(parts[1]) : null;
+        if (parts.Length > 1 && about == null) { Reply("Santa doesn't know " + parts[1].TrimStart('@') + " yet.", msgId); return; }
+        string aboutId = about == null ? userId : about.UserId;
+        string session = CurrentSession();
+        uint h = 2166136261;
+        foreach (char c in session + aboutId) h = unchecked((h ^ c) * 16777619);
+        bool nice = (h >> 4) % 100 < settings.NicePercent;
+        List<string> lines = nice ? settings.NiceLines : settings.NaughtyLines;
+        string text = lines.Count > 0 ? lines[(int)((h >> 12) % lines.Count)] : "{name} is " + (nice ? "NICE!" : "NAUGHTY!");
+        text = text.Replace("{name}", "@" + (about == null ? name : about.Name)).Replace("{currency}", settings.CurrencyName);
+        if (nice && aboutId == userId && settings.NiceReward > 0 && !IsIgnored(userId, login) && CanEarn())
+        {
+            Viewer v = GetViewer(userId, login, name);
+            if (v.NiceSession != session)
+            {
+                v.NiceSession = session;
+                Award(v, settings.NiceReward, "on the nice list");
+                text += " +" + Fmt(settings.NiceReward) + " " + settings.CurrencyName + ".";
+            }
+        }
+        Reply(text, msgId);
+    }
+
+    private bool AnnounceTopSanta()
+    {
+        foreach (string session in new[] { CurrentSession(), store.State.SessionId })
+        {
+            Viewer top = store.Viewers.Values.Where(v => v.GivenSession > 0 && v.GiveSession == session).OrderByDescending(v => v.GivenSession).FirstOrDefault();
+            if (top == null) continue;
+            FillAvatars(new List<Viewer> { top }, 1);
+            var evt = ViewerObject(top);
+            evt["amount"] = top.GivenSession;
+            Broadcast("topSanta", evt);
+            Say("Tonight's Top Santa is @" + top.Name + ", who gave away " + Fmt(top.GivenSession) + " " + settings.CurrencyName + "!");
+            return true;
+        }
+        return false;
+    }
+
+    // ----------------------------------------------------------------- levels
+
+    private static readonly Rank NoRank = new Rank();
+    private Rank RankFor(int level)
+    {
+        return settings.Ranks.Where(x => x.Level <= level).OrderByDescending(x => x.Level).FirstOrDefault() ?? NoRank;
+    }
+
+    // After the event itself is done, because running actions changes its details (user, userName...).
+    private void FinishLevelUps()
+    {
+        if (levelUps.Count == 0) return;
+        var list = levelUps.ToList();
+        levelUps.Clear();
+        var said = new List<string>();
+        FillAvatars(list.Select(x => x.V).ToList(), 3);
+        foreach (var up in list)
+        {
+            int level = LevelFor(up.V.Xp);
+            Rank rank = RankFor(level);
+            bool newRank = rank != RankFor(up.From);
+            bool show = level >= settings.LevelUpMinLevel || newRank;
+            var evt = ViewerObject(up.V);
+            evt["fromLevel"] = up.From;
+            evt["newRank"] = newRank;
+            evt["show"] = settings.LevelUpAlerts && show;
+            Broadcast("levelUp", evt);
+            if (show)
+            {
+                var unlocked = settings.ShopEnabled ? settings.Shop.Where(i => i.Enabled && i.MinLevel > up.From && i.MinLevel <= level).Select(i => i.Name).ToList() : new List<string>();
+                said.Add("@" + up.V.Name + " is now level " + level + (newRank ? ", " + rank.Name : "")
+                    + (unlocked.Count > 0 ? " (unlocked " + string.Join(", ", unlocked.Take(3)) + (unlocked.Count > 3 ? " and " + (unlocked.Count - 3) + " more" : "") + ")" : ""));
+            }
+            CPH.SetArgument("level", level);
+            CPH.SetArgument("rank", rank.Name);
+            if (newRank && rank.ActionId != "") RunFor(rank.ActionId, up.V.UserId, up.V.Login, up.V.Name);
+            if (show && settings.LevelUpActionId != "") RunFor(settings.LevelUpActionId, up.V.UserId, up.V.Login, up.V.Name);
+        }
+        if (settings.LevelUpChat && said.Count > 0) Say("Level up! " + string.Join(" | ", said.Take(4)) + (said.Count > 4 ? " | and " + (said.Count - 4) + " more" : ""));
     }
 
     // -------------------------------------------------------------- dock API
@@ -436,7 +1032,7 @@ public class CPHInline
             case "lookup":
                 {
                     string q = (Arg("rsQuery") ?? "").Trim().TrimStart('@').ToLowerInvariant();
-                    var matches = Ranked()
+                    var matches = store.Viewers.Values.OrderByDescending(v => v.Xp)
                         .Where(v => (v.Login ?? "").ToLowerInvariant().Contains(q) || (v.Name ?? "").ToLowerInvariant().Contains(q))
                         .Take(25).Select(v => ViewerObject(v)).ToList();
                     Broadcast("lookup", JArray.FromObject(matches), requestId);
@@ -458,20 +1054,114 @@ public class CPHInline
                     var incoming = JsonConvert.DeserializeObject<RewardSettings>(Arg("rsSettings") ?? "{}", JsonOpts);
                     if (incoming != null)
                     {
+                        string problem = Tidy(incoming);
+                        if (problem != null) { Broadcast("error", JToken.FromObject(problem), requestId); break; }
                         settings = incoming;
                         File.WriteAllText(Path.Combine(dataDir, "settings.json"), JsonConvert.SerializeObject(settings, Formatting.Indented));
                         Log("settings", "", 0, 0, "settings updated from dock");
+                        nextPresentUtc = DateTime.MinValue;
+                        takeoversDone = false;
+                        ApplyTakeovers();
+                        Broadcast("status", StatusObject());
                     }
                     Broadcast("settings", JObject.FromObject(settings), requestId);
                     boardDirty = true;
                     break;
                 }
+            case "catalog":
+                Broadcast("catalog", CatalogObject(), requestId);
+                break;
+            case "testItem":
+                {
+                    ShopItem item = settings.Shop.FirstOrDefault(i => i.Id == Arg("rsItem"));
+                    bool ok = item != null && RunShopAction(item, BroadcasterId(), "baldcoin_test", "BaldCoin Test", "", 0);
+                    if (ok) Broadcast("tested", JToken.FromObject(item.Name), requestId);
+                    else Broadcast("error", JToken.FromObject(item == null ? "Save the shop first, then test." : "Streamer.bot couldn't run it. Is the action still there and switched on?"), requestId);
+                    break;
+                }
+            case "testChat":
+                {
+                    string bot = null, host = null;
+                    try { var b = CPH.TwitchGetBot(); if (b != null) bot = b.UserName; } catch { }
+                    try { var b = CPH.TwitchGetBroadcaster(); if (b != null) host = b.UserName; } catch { }
+                    if (string.IsNullOrEmpty(host)) { Broadcast("error", JToken.FromObject("Streamer.bot isn't logged in to Twitch. Log in under Platforms > Twitch > Accounts."), requestId); break; }
+                    if (!settings.ReplyInChat) { Broadcast("error", JToken.FromObject("Chat messages are switched off. Tick \"Post in chat\" and save first."), requestId); break; }
+                    Say(settings.CurrencyName + " is connected to chat. Type " + Main(settings.CmdStats) + " to see yours!");
+                    Broadcast("tested", JToken.FromObject(settings.ReplyAsBot && !string.IsNullOrEmpty(bot) ? "Sent as " + bot + ". Check your chat."
+                        : "Sent as " + host + (settings.ReplyAsBot ? ": no bot account is logged in to Streamer.bot." : ".") + " Check your chat."), requestId);
+                    break;
+                }
+            case "testAlert":
+                {
+                    Rank r = settings.Ranks.Count > 1 ? settings.Ranks[settings.Ranks.Count / 2] : RankFor(1);
+                    Broadcast("levelUp", new JObject { ["key"] = "test", ["name"] = "BaldCoinTest", ["level"] = r.Level, ["rankName"] = r.Name, ["rankColor"] = r.Color, ["discount"] = r.Discount, ["newRank"] = true, ["show"] = true });
+                    Broadcast("tested", JToken.FromObject(true), requestId);
+                    break;
+                }
+            case "profile":
+                {
+                    Viewer v;
+                    store.Viewers.TryGetValue("twitch:" + Arg("rsUserId"), out v);
+                    Broadcast("profile", new JObject { ["viewer"] = v == null ? null : ViewerObject(v), ["christmas"] = settings.ChristmasLook }, requestId);
+                    break;
+                }
+            case "dropPresent":
+                if (present != null) { Broadcast("error", JToken.FromObject("There's already a present on screen."), requestId); break; }
+                DropPresent();
+                Broadcast("dropped", JToken.FromObject(present.Id), requestId);
+                break;
+            case "topSanta":
+                if (AnnounceTopSanta()) Broadcast("santa", JToken.FromObject(true), requestId);
+                else Broadcast("error", JToken.FromObject("Nobody has gifted any " + settings.CurrencyName + " this stream yet."), requestId);
+                break;
             case "simulate":
                 // Dock/testing: replay an event type with the given args.
                 Dispatch(ResolveEventType());
                 Broadcast("simulated", JToken.FromObject(Arg("rsSimulate") ?? ""), requestId);
                 break;
         }
+    }
+
+    // Cleans up settings from the dock. Returns what's wrong if they can't be used.
+    private string Tidy(RewardSettings s)
+    {
+        s.Shop = (s.Shop ?? new List<ShopItem>()).Where(i => i != null).ToList();
+        s.Ranks = (s.Ranks ?? new List<Rank>()).Where(x => x != null && !string.IsNullOrWhiteSpace(x.Name)).OrderBy(x => x.Level).ToList();
+        s.NiceLines = (s.NiceLines ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+        s.NaughtyLines = (s.NaughtyLines ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+        s.IgnoredUsers = s.IgnoredUsers ?? new List<string>();
+        s.OwnTakeOver = s.OwnTakeOver ?? new List<string>();
+        s.OwnClashOk = s.OwnClashOk ?? new List<string>();
+        s.LevelXpStep = Math.Max(1, s.LevelXpStep);
+        s.LevelUpActionId = s.LevelUpActionId ?? "";
+        foreach (var x in s.Ranks) { x.ActionId = x.ActionId ?? ""; x.Level = Math.Max(1, x.Level); x.Discount = Math.Max(0, Math.Min(100, x.Discount)); }
+
+        var own = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in typeof(RewardSettings).GetFields().Where(x => x.Name.StartsWith("Cmd")))
+        {
+            var list = Words((string)f.GetValue(s)).Select(w => "!" + w.Trim('!')).Where(w => w.Length > 1).Distinct().ToList();
+            if (list.Count == 0) list = Words((string)f.GetValue(new RewardSettings())).ToList();
+            f.SetValue(s, string.Join(" ", list));
+            foreach (string c in list)
+            {
+                if (own.ContainsKey(c)) return c + " is used for two different BaldCoin commands.";
+                own[c] = f.Name;
+            }
+        }
+        var words = new HashSet<string>();
+        foreach (var i in s.Shop)
+        {
+            if (string.IsNullOrEmpty(i.Id)) i.Id = Guid.NewGuid().ToString("N");
+            i.Word = (i.Word ?? "").Trim().TrimStart('!').Replace(" ", "").ToLowerInvariant();
+            i.Name = string.IsNullOrWhiteSpace(i.Name) ? i.Word : i.Name.Trim();
+            i.TakeOver = i.TakeOver ?? new List<string>();
+            i.Price = Math.Max(0, i.Price);
+            i.MinLevel = Math.Max(1, i.MinLevel);
+            if (i.Word == "") return "\"" + i.Name + "\" needs a command word.";
+            if (i.Direct && own.ContainsKey("!" + i.Word)) return "!" + i.Word + " is already a BaldCoin command. Pick another word for \"" + i.Name + "\".";
+            if (!words.Add(i.Word)) return "Two shop items use the word \"" + i.Word + "\".";
+        }
+        return null;
     }
 
     // ------------------------------------------------------------ core logic
@@ -492,12 +1182,7 @@ public class CPHInline
         evt["amount"] = amount;
         evt["reason"] = reason;
         Broadcast("award", evt);
-        if (after > before)
-        {
-            var lv = ViewerObject(v);
-            lv["fromLevel"] = before;
-            Broadcast("levelUp", lv);
-        }
+        if (after > before && !levelUps.Any(x => x.V == v)) levelUps.Add(new LevelUp { V = v, From = before });
     }
 
     private void Adjust(Viewer v, long coins, long xp, string reason)
@@ -612,20 +1297,19 @@ public class CPHInline
         return "Tier 1";
     }
 
-    // Level curve: reaching level L takes 50*L*(L-1) XP
-    // (L2 = 100, L3 = 300, L5 = 1,000, L10 = 4,500, L20 = 19,000).
-    public static int LevelFor(long xp)
+    // Level curve: reaching level L takes LevelXpStep/2 * L * (L-1) XP
+    // (with 70: L2 = 70, L5 = 700, L10 = 3,150, L20 = 13,300, L30 = 30,450).
+    private long XpFor(int level) { return settings.LevelXpStep * (long)level * (level - 1) / 2; }
+
+    public int LevelFor(long xp)
     {
-        int level = 1;
-        while (50L * (level + 1) * level <= xp) level++;
+        int level = Math.Max(1, (int)((1 + Math.Sqrt(1 + 8.0 * xp / settings.LevelXpStep)) / 2));
+        while (level > 1 && XpFor(level) > xp) level--;
+        while (XpFor(level + 1) <= xp) level++;
         return level;
     }
 
-    private static long XpToNext(long xp)
-    {
-        int l = LevelFor(xp);
-        return 50L * (l + 1) * l - xp;
-    }
+    private long XpToNext(long xp) { return XpFor(LevelFor(xp) + 1) - xp; }
 
     private IEnumerable<Viewer> Ranked()
     {
@@ -648,6 +1332,14 @@ public class CPHInline
         return false;
     }
 
+    private int CooldownLeft(string key)
+    {
+        DateTime until;
+        return cooldowns.TryGetValue(key, out until) ? Math.Max(0, (int)Math.Ceiling((until - DateTime.UtcNow).TotalSeconds)) : 0;
+    }
+
+    private void Say(string text) { if (settings.ReplyInChat) CPH.SendMessage(text, settings.ReplyAsBot, true); }
+
     private void Reply(string text, string msgId)
     {
         if (!settings.ReplyInChat) return;
@@ -659,6 +1351,8 @@ public class CPHInline
 
     private JObject ViewerObject(Viewer v)
     {
+        int level = LevelFor(v.Xp);
+        Rank rank = RankFor(level);
         return new JObject
         {
             ["key"] = v.Key,
@@ -668,7 +1362,15 @@ public class CPHInline
             ["avatar"] = v.Avatar,
             ["xp"] = v.Xp,
             ["coins"] = v.Coins,
-            ["level"] = LevelFor(v.Xp),
+            ["level"] = level,
+            ["rankName"] = rank.Name,
+            ["rankColor"] = rank.Color,
+            ["rankTier"] = settings.Ranks.Count(x => x.Level <= level),
+            ["discount"] = rank.Discount,
+            ["levelXp"] = XpFor(level),
+            ["given"] = v.Given,
+            ["received"] = v.Received,
+            ["spent"] = v.Spent,
             ["xpToNext"] = XpToNext(v.Xp),
             ["messages"] = v.Messages,
             ["watchMinutes"] = v.WatchSeconds / 60,
@@ -692,7 +1394,7 @@ public class CPHInline
             o["rank"] = i + 1;
             arr.Add(o);
         }
-        return new JObject { ["currency"] = settings.CurrencyName, ["total"] = store.Viewers.Count, ["entries"] = arr };
+        return new JObject { ["currency"] = settings.CurrencyName, ["total"] = store.Viewers.Count, ["christmas"] = settings.ChristmasLook, ["entries"] = arr };
     }
 
     // Profile pictures via Streamer.bot's own Twitch connection, refreshed weekly.
@@ -727,6 +1429,8 @@ public class CPHInline
             ["earning"] = CanEarn(),
             ["session"] = CurrentSession(),
             ["dataDir"] = dataDir,
+            ["christmas"] = settings.ChristmasLook,
+            ["presents"] = settings.PresentsEnabled,
         };
     }
 
@@ -756,6 +1460,8 @@ public class CPHInline
             catch (Exception ex) { CPH.LogWarn("[StreamRewards] settings.json unreadable, using defaults: " + ex.Message); }
         }
         else File.WriteAllText(sp, JsonConvert.SerializeObject(settings, Formatting.Indented));
+        string bad = Tidy(settings);
+        if (bad != null) CPH.LogWarn("[StreamRewards] settings.json: " + bad);
 
         store = null;
         foreach (string candidate in new[] { StorePath, StorePath + ".tmp" })

@@ -327,6 +327,34 @@
     els.hide.disabled = !activeId;
   }
 
+  // BaldCoin, when it's installed: the viewer's level and rank, and the Christmas look.
+  let rewards = null;
+  let rewardsRetry = 0;
+  const treeOn = () => store.get("christmas", "") === "1";
+  function showTree() {
+    $("christmas").classList.toggle("on", treeOn());
+  }
+  $("christmas").addEventListener("click", () => {
+    store.set("christmas", treeOn() ? "" : "1");
+    showTree();
+    toast(treeOn() ? "Christmas look on, from the next card." : "Christmas look off.");
+  });
+  showTree();
+
+  async function decorate(msg) {
+    msg.christmas = treeOn();
+    delete msg.rank;
+    if (!rewards || !rewards.ready || Date.now() < rewardsRetry) return;
+    try {
+      const p = await rewards.call("profile", { rsUserId: msg.platform === "twitch" ? msg.userId || "" : "" }, "profile", 1500);
+      msg.christmas = msg.christmas || p.christmas;
+      const v = p.viewer;
+      if (v && v.rankName) msg.rank = { level: v.level, name: v.rankName, color: v.rankColor, tier: v.rankTier };
+    } catch (_) {
+      rewardsRetry = Date.now() + 60000; // not answering: don't slow down every click
+    }
+  }
+
   async function onMessageClick(id) {
     const entry = entries.get(id);
     if (!entry) return;
@@ -340,11 +368,13 @@
       return;
     }
     const platform = CH.platforms[entry.msg.platform];
-    if (!entry.msg.avatar && platform && platform.getAvatar) {
-      entry.el.classList.add("loading");
-      entry.msg.avatar = await platform.getAvatar(entry.msg).catch(() => null);
-      entry.el.classList.remove("loading");
-    }
+    entry.el.classList.add("loading");
+    const [avatar] = await Promise.all([
+      entry.msg.avatar || (platform && platform.getAvatar ? platform.getAvatar(entry.msg).catch(() => null) : null),
+      decorate(entry.msg),
+    ]);
+    entry.msg.avatar = avatar;
+    entry.el.classList.remove("loading");
     obs.broadcast({ action: "show", message: entry.msg });
     setActive(id);
   }
@@ -357,13 +387,15 @@
   // Each press shows the next kind of highlight.
   const samples = Object.keys(CH.sampleMessages);
   let nextSample = 0;
-  els.test.addEventListener("click", () => {
+  els.test.addEventListener("click", async () => {
     if (!obs.ready) {
       toast("Not connected to OBS. Check the OBS pill above.");
       return;
     }
     const kind = samples[nextSample++ % samples.length];
     const msg = Object.assign({ id: "test-" + Date.now(), avatar: null }, CH.sampleMessages[kind]);
+    await decorate(msg);
+    if (rewards && rewards.ready && kind === "chat") msg.rank = { level: 20, name: "Shiny Dome", color: "#FB8C00", tier: 5 };
     toast(`Test: ${kind}. Press again for ${samples[nextSample % samples.length]}.`);
     obs.broadcast({ action: "show", message: msg });
     setActive(msg.id);
@@ -373,7 +405,7 @@
   setFilter(store.get("filter", "all") === "paid" ? "paid" : "all");
   if (config.streamerbot) {
     els.tipStatus.hidden = false;
-    CH.donations.connect(config.streamerbot, {
+    rewards = CH.donations.connect(config.streamerbot, {
       onStatus: (state, detail) => setPill(els.tipStatus, "Donations", state, state === "connected" ? "listening through Streamer.bot" : detail),
       onMessage: addMessage,
     });

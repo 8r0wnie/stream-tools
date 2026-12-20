@@ -1,0 +1,88 @@
+/* BaldCoin alerts overlay. Designed for a 1920x1080 canvas; use alerts.scale in config.js to resize. */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: "Nunito", "Segoe UI", system-ui, sans-serif; }
+[hidden] { display: none !important; }
+
+.stage { position: absolute; inset: 0; display: flex; padding: 84px 64px; }
+.stage.top-center    { align-items: flex-start; justify-content: center; }
+.stage.top-left      { align-items: flex-start; justify-content: flex-start; }
+.stage.top-right     { align-items: flex-start; justify-content: flex-end; }
+.stage.center        { align-items: center;     justify-content: center; }
+.stage.bottom-center { align-items: flex-end;   justify-content: center; }
+.stage.bottom-left   { align-items: flex-end;   justify-content: flex-start; }
+.stage.bottom-right  { align-items: flex-end;   justify-content: flex-end; }
+
+.avatar { border-radius: 50%; border: 8px solid var(--ring); background: var(--ring); display: grid; place-items: center; overflow: hidden; color: #fff; font-weight: 900; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ---- level-up and Top Santa ---- */
+.card { position: relative; display: flex; align-items: center; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35)); }
+.pic { position: relative; z-index: 2; flex: 0 0 200px; height: 200px; }
+.pic .avatar { width: 200px; height: 200px; font-size: 84px; color: var(--on-accent); }
+.content { position: relative; z-index: 1; margin-left: -84px; min-width: 520px; max-width: 900px; }
+.bar { padding: 6px 44px 8px 112px; margin-right: 56px; border-radius: 0 16px 0 0; background: var(--accent); color: var(--on-accent); font-size: 36px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.white { position: relative; margin-top: -2px; padding: 8px 40px 16px 112px; border-radius: 0 16px 16px 16px; background: #fff; color: #262626; }
+.white b { display: block; font-size: 60px; font-weight: 900; line-height: 1.1; letter-spacing: 0.01em; }
+.white span { display: block; font-size: 27px; font-weight: 800; color: #5d5d5d; }
+
+.burst { position: absolute; left: 100px; top: 50%; z-index: 0; }
+.burst span { position: absolute; width: 44px; height: 44px; margin: -22px; opacity: 0; }
+
+/* ---- gifts ---- */
+.card.gift { flex-direction: column; gap: 4px; padding: 22px 44px 20px; border-radius: 22px; background: #fff; color: #262626; text-align: center; }
+.people { display: flex; align-items: center; gap: 18px; }
+.people .avatar { width: 112px; height: 112px; font-size: 46px; border-width: 6px; }
+.gift-icon { width: 74px; line-height: 0; }
+.gift p { margin: 6px 0 0; font-size: 32px; font-weight: 800; }
+.gift p b { font-weight: 900; }
+.gift small { font-size: 24px; font-weight: 900; color: #c62828; }
+
+/* ---- presents ---- */
+.present { position: absolute; display: flex; flex-direction: column; align-items: center; width: 380px; }
+.present.bottom-right  { right: 60px; bottom: 56px; }
+.present.bottom-left   { left: 60px; bottom: 56px; }
+.present.bottom-center { left: calc(50% - 190px); bottom: 56px; }
+.present.top-right     { right: 60px; top: 56px; }
+.present.top-left      { left: 60px; top: 56px; }
+.gift-box { width: 210px; line-height: 0; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.4)); transform-origin: 50% 100%; }
+.gift-box svg { width: 100%; overflow: visible; }
+.lid { transform-origin: 8px 58px; transition: transform 0.5s var(--ease-spring); }
+.present.done .lid { transform: translateY(-16px) rotate(-18deg); }
+.sign { position: relative; width: 100%; margin-top: 10px; padding: 12px 20px 18px; border-radius: 18px; background: linear-gradient(135deg, #2b2340, #171320); color: #fff; text-align: center; overflow: hidden; }
+.sign strong { display: block; font-size: 38px; font-weight: 900; line-height: 1.15; }
+.sign span { font-size: 22px; font-weight: 800; opacity: 0.85; }
+.timer { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(255, 255, 255, 0.15); }
+.timer i { display: block; height: 100%; background: #ffc107; transform-origin: 0 50%; }
+.opened { transition: transform 0.5s var(--ease-out); }
+.present.done .opened { transform: translateY(-46px); }
+.present.done .timer { visibility: hidden; }
+.opened { list-style: none; margin: 0 0 14px; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.opened li { display: flex; align-items: center; gap: 10px; padding: 5px 16px 5px 6px; border-radius: 999px; background: #fff; color: #262626; font-size: 22px; font-weight: 800; animation: pop 0.45s var(--ease-spring) both; }
+.opened .avatar { flex: 0 0 38px; height: 38px; border-width: 3px; font-size: 17px; }
+.opened span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opened b { color: #2e7d32; font-weight: 900; }
+.opened .jackpot { background: #fff3c4; }
+.opened .jackpot b { color: #b26a00; }
+
+/* ---- motion ---- */
+.card.in .pic { animation: pop 0.6s var(--ease-spring) both; }
+.card.in .bar { animation: reveal 0.5s var(--ease-out) 0.15s both; }
+.card.in .white { animation: reveal-tall 0.55s var(--ease-out) 0.26s both; }
+.card.in .burst span { animation: burst 1.7s var(--ease-out) both; }
+.card.gift.in { animation: pop 0.5s var(--ease-spring) both; }
+.card.out { animation: out 0.36s ease-in both; }
+.present.in { animation: drop 0.9s var(--ease-out) both; }
+.present.leave { animation: out 0.45s ease-in both; }
+.gift-box.shake { animation: shake 0.45s; }
+@keyframes pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes reveal-tall { from { clip-path: inset(0 100% -30px 0); } to { clip-path: inset(0 0 -30px 0); } }
+@keyframes burst { 0% { opacity: 0; } 15%, 60% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--turn)); } }
+@keyframes out { to { opacity: 0; transform: translateY(16px) scale(0.96); } }
+@keyframes drop { 0% { transform: translateY(-900px); } 55% { transform: none; } 70% { transform: translateY(-36px); } 100% { transform: none; } }
+@keyframes drain { to { transform: scaleX(0); } }
+@keyframes shake { 20% { transform: rotate(-7deg) scale(1.05); } 50% { transform: rotate(6deg); } 80% { transform: rotate(-3deg); } }
