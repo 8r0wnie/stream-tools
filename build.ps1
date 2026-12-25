@@ -15,7 +15,7 @@ foreach ($c in 'chat-highlight', 'stream-rewards') {
   $dest = Join-Path $files "app\$c"
   Copy-Item (Join-Path $root "$c\src") $dest -Recurse
   New-Item -ItemType Directory -Force (Join-Path $dest 'js\shared') | Out-Null
-  Copy-Item (Join-Path $root 'shared\js\*') (Join-Path $dest 'js\shared')
+  Copy-Item (Join-Path $root 'shared\js\*') (Join-Path $dest 'js\shared') -Recurse
 }
 New-Item -ItemType Directory -Force (Join-Path $files 'engine') | Out-Null
 Copy-Item (Join-Path $root 'stream-rewards\streamerbot\RewardsEngine.cs') (Join-Path $files 'engine')

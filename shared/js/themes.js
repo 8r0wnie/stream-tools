@@ -1,6 +1,6 @@
 // Theme packs shared by the overlays: a hat on the picture, a garland along the box and
-// things falling (or rising) behind the card. Every picture here is drawn for Stream Tools:
-// no logos or artwork from the holidays' or games' owners.
+// things falling (or rising) behind the card. Pictures are drawn here as SVG, except where a
+// theme uses image files from img/<theme>/ (the Pokémon pack uses the channel's own art).
 //
 //   ST.themes.list                     [{ id, name, emoji, group }] for pickers
 //   ST.themes.resolve(id, date?)       "auto" becomes the theme for that date; "none"/unknown -> ""
@@ -11,10 +11,14 @@
 (function () {
   "use strict";
   const ST = (window.StreamTools = window.StreamTools || {});
+  // Image files sit next to this script: js/shared/img/...
+  const IMG = ((document.currentScript && document.currentScript.src) || "").replace(/[^/]*$/, "") + "img/";
+  const img = (file) => `<img src="${IMG}${file}" alt="" draggable="false">`;
 
   const CSS = `
 .stt-hat { position: absolute; line-height: 0; pointer-events: none; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); }
-.stt-hat svg { width: 100%; height: auto; overflow: visible; }
+.stt-hat svg, .stt-hat img { width: 100%; height: auto; overflow: visible; display: block; }
+.stt-garland > i img, .stt-field > i img { width: 100%; height: auto; display: block; }
 .stt-garland { position: absolute; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
 .stt-garland::before { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 2px; background: var(--wire, #1f5b34); }
 .stt-garland > i { position: relative; display: block; margin-top: 3px; line-height: 0; transform-origin: 50% 0; animation: stt-sway 3s ease-in-out infinite; }
@@ -207,6 +211,8 @@
   const pics = (fn, colors, size, cls) => colors.map((c) => ({ svg: fn(c), color: c, size, cls }));
   const dots = (colors) => colors.map((c) => ({ dot: true, color: c }));
 
+  const POKEBALLS = Array.from({ length: 26 }, (_, i) => `pokemon/ball${String(i + 1).padStart(2, "0")}.png`);
+
   const THEMES = {
     christmas: {
       name: "Christmas", emoji: "🎄", group: "Holidays", hat: "santa",
@@ -269,8 +275,10 @@
       field: { move: "fall", items: pics(ICON.leaf, ["#E64A19", "#FFA000", "#C62828", "#FBC02D"]), size: [11, 18], spin: true },
     },
     pokemon: {
-      name: "Pokémon", note: "Creature collector", emoji: "⚡", group: "Fandom", hat: "cap",
-      garland: { wire: "#37474f", items: [...pics(ICON.orb, ["#EF5350", "#42A5F5", "#66BB6A"], 18), { svg: ICON.bolt("#FFD600"), size: 18 }, ...pics(ICON.orb, ["#AB47BC", "#FFCA28"], 18)] },
+      // The channel's own art: 26 balls and the cap, in img/pokemon/.
+      name: "Pokémon", note: "Gotta catch 'em all", emoji: "⚡", group: "Fandom",
+      hatImg: "pokemon/cap.png", hatStyle: { transform: "rotate(-12deg)", top: "-25%", width: "66%" },
+      garland: { wire: "#37474f", shuffle: true, density: 0.7, items: POKEBALLS.map((f) => ({ svg: img(f), size: 25 })) },
       field: { move: "twinkle", items: [...pics(ICON.sparkle, ["#FFF59D", "#FFFFFF", "#80D8FF"]), { svg: ICON.bolt("#FFD600") }], size: [8, 15] },
     },
     mtg: {
@@ -344,8 +352,9 @@
     name: (id) => (theme(id) ? theme(id).name : ""),
     hat(parent, id, style) {
       const t = theme(id);
-      if (!t || !t.hat || !parent) return;
-      part(parent, "stt-hat", style).innerHTML = svg("0 0 120 92", HATS[t.hat]);
+      if (!t || !parent) return;
+      if (t.hatImg) part(parent, "stt-hat", Object.assign({}, style, t.hatStyle)).innerHTML = img(t.hatImg);
+      else if (t.hat) part(parent, "stt-hat", style).innerHTML = svg("0 0 120 92", HATS[t.hat]);
     },
     garland(parent, id, count, style) {
       const t = theme(id);
@@ -363,8 +372,12 @@
       }
       const el = part(parent, "stt-garland", style);
       el.style.setProperty("--wire", g.wire);
-      for (let i = 0; i < count; i++) {
-        const item = g.items[i % g.items.length];
+      // shuffle: a fresh mix on every card (no repeats until the list runs out)
+      const order = g.items.map((_, i) => i);
+      if (g.shuffle) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+      const total = Math.max(3, Math.round(count * (g.density || 1))); // big pictures: fewer of them
+      for (let i = 0; i < total; i++) {
+        const item = g.items[order[i % order.length]];
         const b = document.createElement("i");
         b.style.setProperty("--c", item.color || "#fff");
         if (item.bulb) b.className = "bulb";

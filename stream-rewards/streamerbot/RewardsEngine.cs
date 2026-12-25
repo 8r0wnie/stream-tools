@@ -23,7 +23,7 @@ using Streamer.bot.Common.Events;
 
 public class CPHInline
 {
-    public const string EngineVersion = "1.3.2";
+    public const string EngineVersion = "1.3.3";
     public const string WsSource = "stream-rewards";
 
     // ------------------------------------------------------------------ models
