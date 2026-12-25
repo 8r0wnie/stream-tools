@@ -253,8 +253,18 @@
           <label>Buy <input data-key="CmdBuy" type="text"></label>
           <label>Open a present <input data-key="CmdOpen" type="text"></label>
           <label>Naughty or nice <input data-key="CmdNice" type="text"></label>
+          <label>List of commands <input data-key="CmdHelp" type="text"></label>
           <label>Give points (mods) <input data-key="CmdAdd" type="text"></label>
           <label>Take points (mods) <input data-key="CmdRemove" type="text"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Command list (!commands)</legend>
+          <p class="muted small">Lists BaldCoin's commands, then your other Streamer.bot commands that everyone can use. Mod-only commands and ones set for named people are never listed. It updates itself when you add or change commands.</p>
+          <label class="check"><input data-key="HelpListOthers" type="checkbox"> Also list my other Streamer.bot commands</label>
+          <label class="check"><input data-key="HelpListSubs" type="checkbox"> Include sub-only commands (as "Subs:")</label>
+          <label class="tall">Leave these out <input data-key="HelpHidden" type="text" placeholder="!secret, !oldcommand"></label>
+          <button id="help-preview" type="button">Preview what chat will see</button>
+          <div id="help-out" class="help-out" hidden></div>
         </fieldset>
         <fieldset>
           <legend>Advanced</legend>

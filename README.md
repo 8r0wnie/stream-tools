@@ -79,6 +79,10 @@ build.ps1                    builds dist/
 - **Chat:** `!baldcoin` / `!bald` / `!stats` reply with balance, level, rank, watch time and a random fun stat. The bot also posts
   gifts, purchases, level-ups, presents, and BaldCoin earned from cheers and subs (Settings > Chat bot). Everything goes out through
   Streamer.bot's bot account, or the broadcaster's if there isn't one.
+- **`!commands`:** the bot replies with BaldCoin's commands (only the features that are on), then this PC's Streamer.bot
+  commands everyone can use, then sub-only ones. Built from Streamer.bot's `data\commands.json` (read only, refreshed every
+  minute), so it stays current. Mod-only commands and ones for named people are never listed; more can be left out in
+  Settings > Command list, which also previews it. Long lists split into pages (`!commands 2`).
 - **Gifting:** `!gift @name 100` moves coins, never XP.
 - **Shop:** each item runs a Streamer.bot action with the buyer as `user` / `userName` / `userId`, like a normal command would.
   The dock's Shop tab lists this PC's actions and commands (`catalog`). If Streamer.bot already has the command, you choose per item:

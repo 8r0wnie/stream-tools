@@ -346,6 +346,22 @@
     }
   }
 
+  $("help-preview").addEventListener("click", async () => {
+    const out = $("help-out");
+    try {
+      const pages = await sb.call("helpText", {}, "helpText");
+      out.textContent = "";
+      pages.forEach((p, i) => {
+        const d = document.createElement("p");
+        d.textContent = (pages.length > 1 ? `Page ${i + 1}: ` : "") + p;
+        out.appendChild(d);
+      });
+      out.hidden = false;
+    } catch (e) {
+      toast(e.message);
+    }
+  });
+
   $("settings").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     try {

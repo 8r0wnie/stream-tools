@@ -75,6 +75,12 @@ public class CPHInline
         public string CmdBuy = "!buy";
         public string CmdOpen = "!open";
         public string CmdNice = "!naughtyornice";
+        public string CmdHelp = "!commands !command";
+        // !commands lists BaldCoin's commands, then (if on) this PC's Streamer.bot commands that everyone can use,
+        // then the ones subs can use. Mod-only commands and commands for named people are never listed.
+        public bool HelpListOthers = true;
+        public bool HelpListSubs = true;
+        public List<string> HelpHidden = new List<string>();  // commands to leave out of the list
         public List<string> OwnTakeOver = new List<string>();  // Streamer.bot commands switched off so only BaldCoin answers
         public List<string> OwnClashOk = new List<string>();   // Streamer.bot commands that may answer as well
 
@@ -620,6 +626,15 @@ public class CPHInline
         }
         else if (Is(cmd, settings.CmdOpen) && (present != null || settings.PresentsEnabled)) OpenPresent(userId, login, name, msgId);
         else if (settings.NiceEnabled && Is(cmd, settings.CmdNice)) NaughtyOrNice(userId, login, name, parts, msgId);
+        else if (Is(cmd, settings.CmdHelp))
+        {
+            int page = 1;
+            if (parts.Length > 1) int.TryParse(parts[1], out page);
+            if (OnCooldown("help:" + userId + ":" + page, 15) || OnCooldown("help:" + page, 3)) return;
+            var pages = HelpPages();
+            page = Math.Max(1, Math.Min(pages.Count, page));
+            Reply(pages[page - 1], msgId);
+        }
         else if (settings.ShopEnabled)
         {
             ShopItem item = FindItem(cmd.Substring(1), true);
@@ -628,6 +643,85 @@ public class CPHInline
     }
 
     private static bool Is(string cmd, string names) { return Words(names).Contains(cmd.ToLowerInvariant()); }
+
+    // ---- !commands: built from what's switched on, so it never goes out of date ----------------------
+    private class SbCommand { public string Word; public bool Everyone; public bool Subs; }
+    private List<SbCommand> sbCommands;
+    private DateTime sbCommandsUtc;
+
+    // Streamer.bot's command list with who may use each one. CPH.GetCommands() doesn't say, so this reads
+    // data\commands.json (read only), at most once a minute.
+    private List<SbCommand> StreamerbotCommands()
+    {
+        if (sbCommands != null && (DateTime.UtcNow - sbCommandsUtc).TotalSeconds < 60) return sbCommands;
+        var list = new List<SbCommand>();
+        try
+        {
+            string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "commands.json");
+            string text;
+            using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var rd = new StreamReader(fs)) text = rd.ReadToEnd();
+            foreach (JObject c in (JArray)JObject.Parse(text)["commands"])
+            {
+                if (!(bool?)c["enabled"] ?? true) continue;
+                if (((int?)c["mode"] ?? 0) != 0 || ((int?)c["grantType"] ?? 0) != 0) continue; // regex / deny-list commands
+                string word = ((string)c["command"] ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).FirstOrDefault() ?? "";
+                if (!word.StartsWith("!") || word.Length < 2 || word.Contains(" ")) continue;
+                var groups = ((JArray)c["permittedGroups"] ?? new JArray()).Select(x => (string)x ?? "").ToList();
+                bool users = ((JArray)c["permittedUsers"] ?? new JArray()).Count > 0;
+                list.Add(new SbCommand
+                {
+                    Word = word.ToLowerInvariant(),
+                    Everyone = groups.Count == 0 && !users,
+                    Subs = groups.Any(g => g.IndexOf("subscriber", StringComparison.OrdinalIgnoreCase) >= 0),
+                });
+            }
+        }
+        catch (Exception ex) { CPH.LogWarn("[StreamRewards] !commands couldn't read Streamer.bot's commands: " + ex.Message); }
+        sbCommands = list;
+        sbCommandsUtc = DateTime.UtcNow;
+        return list;
+    }
+
+    // The reply, split into chat-sized pages ("!commands 2" for the next).
+    private List<string> HelpPages()
+    {
+        var items = new List<string>
+        {
+            Main(settings.CmdStats) + " your " + settings.CurrencyName + ", level & stats",
+            Main(settings.CmdLeaderboard) + " (add \"all\" for all-time)",
+        };
+        if (settings.GiftEnabled) items.Add(Main(settings.CmdGift) + " @name amount");
+        if (settings.ShopEnabled) items.Add(Main(settings.CmdShop) + " to spend " + settings.CurrencyName);
+        if (settings.PresentsEnabled) items.Add(Main(settings.CmdOpen) + " when a present drops");
+        if (settings.NiceEnabled) items.Add(Main(settings.CmdNice));
+
+        var own = new HashSet<string>(typeof(RewardSettings).GetFields().Where(f => f.Name.StartsWith("Cmd")).SelectMany(f => Words((string)f.GetValue(settings))));
+        foreach (var i in settings.Shop) own.Add("!" + i.Word);
+        var hidden = new HashSet<string>(settings.HelpHidden);
+        var others = settings.HelpListOthers ? StreamerbotCommands().Where(c => !own.Contains(c.Word) && !hidden.Contains(c.Word)).ToList() : new List<SbCommand>();
+        var everyone = others.Where(c => c.Everyone).Select(c => c.Word).Distinct().OrderBy(w => w).ToList();
+        var subs = settings.HelpListSubs ? others.Where(c => c.Subs && !c.Everyone).Select(c => c.Word).Distinct().OrderBy(w => w).ToList() : new List<string>();
+
+        // Sections as words, so a page can break anywhere between two of them.
+        var words = new List<string> { "Commands:" };
+        words.AddRange(items.Select((x, n) => x + (n < items.Count - 1 ? " ·" : "")));
+        if (everyone.Count > 0) { words.Add("| Also:"); words.AddRange(everyone); }
+        if (subs.Count > 0) { words.Add("| Subs:"); words.AddRange(subs); }
+
+        const int max = 440; // Twitch allows 500; room for the "more" hint
+        var pages = new List<string>();
+        var cur = new StringBuilder();
+        foreach (string w in words)
+        {
+            if (cur.Length > 0 && cur.Length + 1 + w.Length > max) { pages.Add(cur.ToString()); cur.Clear(); }
+            if (cur.Length > 0) cur.Append(' ');
+            cur.Append(w);
+        }
+        if (cur.Length > 0) pages.Add(cur.ToString());
+        for (int i = 0; i < pages.Count - 1; i++) pages[i] += " | more: " + Main(settings.CmdHelp) + " " + (i + 2);
+        return pages;
+    }
     private static string[] Words(string names) { return (names ?? "").ToLowerInvariant().Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries); }
     private static string Main(string names) { return Words(names).FirstOrDefault() ?? ""; }
 
@@ -1261,6 +1355,10 @@ public class CPHInline
                     Broadcast("status", StatusObject(), requestId);
                     break;
                 }
+            case "helpText":
+                sbCommands = null; // the dock wants it fresh
+                Broadcast("helpText", JArray.FromObject(HelpPages()), requestId);
+                break;
             case "profile":
                 {
                     Viewer v;
@@ -1295,6 +1393,7 @@ public class CPHInline
         s.IgnoredUsers = s.IgnoredUsers ?? new List<string>();
         s.OwnTakeOver = s.OwnTakeOver ?? new List<string>();
         s.OwnClashOk = s.OwnClashOk ?? new List<string>();
+        s.HelpHidden = (s.HelpHidden ?? new List<string>()).Select(x => "!" + (x ?? "").Trim().TrimStart('!').ToLowerInvariant()).Where(x => x.Length > 1).Distinct().ToList();
         s.MaxLevel = Math.Max(5, s.MaxLevel);
         s.SeasonWeeks = Math.Max(1, s.SeasonWeeks);
         s.ShineFirstXp = Math.Max(1, s.ShineFirstXp);

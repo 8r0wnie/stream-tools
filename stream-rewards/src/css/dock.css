@@ -256,3 +256,5 @@ textarea { font: inherit; color: inherit; width: 100%; resize: vertical; }
 .seg button { flex: 1; }
 .seg button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
 button.danger { border-color: var(--bad); color: var(--bad); width: 100%; }
+.help-out { margin-top: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.help-out p { margin: 0 0 6px; }
