@@ -230,7 +230,7 @@
     },
     starwars: {
       name: "Star Wars Day", note: "May the 4th", emoji: "🌌", group: "Fandom", hat: null,
-      garland: { blade: ["#4FC3F7", "#69F0AE", "#FF5252", "#B388FF"] },
+      garland: { blade: ["#4FC3F7", "#69F0AE", "#FF5252"] }, // blue, green, red: a new pick for every card
       field: { move: "twinkle", items: dots(["#fff", "#E3F2FD", "#FFF9C4"]), size: [2, 4], glow: true },
     },
     patriotic: {
