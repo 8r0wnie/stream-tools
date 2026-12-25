@@ -37,7 +37,7 @@
     <button data-tab="viewers">Viewers</button>
     <button data-tab="shop">Shop</button>
     <button data-tab="levels">Levels</button>
-    <button data-tab="christmas">Christmas</button>
+    <button data-tab="themes">Themes</button>
     <button data-tab="settings">Settings</button>
   </nav>
 
@@ -153,20 +153,26 @@
       </form>
     </section>
 
-    <!-- Christmas -->
-    <section id="tab-christmas" class="tab">
-      <form id="christmas" class="settings">
-        <div class="row">
-          <button id="christmas-on" type="button" class="primary">Turn it all on</button>
-          <button id="christmas-off" type="button">Turn it all off</button>
-        </div>
-        <div class="row">
-          <button id="drop-present" type="button">Drop a present now</button>
-          <button id="top-santa" type="button">Announce Top Santa</button>
-        </div>
+    <!-- Themes -->
+    <section id="tab-themes" class="tab">
+      <form id="themes" class="settings">
         <fieldset>
-          <legend>Christmas look</legend>
-          <label class="check"><input data-key="ChristmasLook" class="switch" type="checkbox"> Hats, lights and snow on the overlays</label>
+          <legend>Theme pack</legend>
+          <p class="muted small">A hat on the picture, a garland and things falling behind the alerts, the leaderboard and Chat Highlight cards. It changes as soon as you pick one.</p>
+          <input data-key="Theme" type="hidden">
+          <div id="theme-grid" class="theme-grid"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Christmas extras</legend>
+          <div class="row">
+            <button id="christmas-on" type="button" class="primary">Turn it all on</button>
+            <button id="christmas-off" type="button">Turn it all off</button>
+          </div>
+          <p class="muted small">"Turn it all on" also picks the Christmas theme. "Turn it all off" switches off the extras below (and the theme, if it's Christmas).</p>
+          <div class="row">
+            <button id="drop-present" type="button">Drop a present now</button>
+            <button id="top-santa" type="button">Announce Top Santa</button>
+          </div>
         </fieldset>
         <fieldset>
           <legend>Present drops</legend>
@@ -192,7 +198,7 @@
           <label class="tall">Nice lines, one per line. {name} and {currency} are filled in. <textarea data-key="NiceLines" rows="4"></textarea></label>
           <label class="tall">Naughty lines <textarea data-key="NaughtyLines" rows="4"></textarea></label>
         </fieldset>
-        <div class="save-row"><span class="muted" id="christmas-status"></span><button type="submit" class="primary">Save Christmas</button></div>
+        <div class="save-row"><span class="muted" id="themes-status"></span><button type="submit" class="primary">Save</button></div>
       </form>
     </section>
 
@@ -287,6 +293,7 @@
   <script src="js/shared/sb-ws.js"></script>
   <script src="js/shared/updates.js"></script>
   <script src="js/shared/rarity.js"></script>
+  <script src="js/shared/themes.js"></script>
   <script src="js/dock.js"></script>
   <script src="js/shop.js"></script>
 </body>

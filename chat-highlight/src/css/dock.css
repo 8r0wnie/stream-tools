@@ -293,5 +293,4 @@ button.ghost { background: transparent; padding: 3px 10px; }
 #empty-paid { display: none; position: absolute; left: 0; right: 0; top: 45%; pointer-events: none; }
 .messages.only-paid:not(.has-paid) ~ #empty-paid { display: block; }
 
-#christmas { padding-left: 6px; padding-right: 6px; filter: grayscale(1); opacity: 0.6; }
-#christmas.on { filter: none; opacity: 1; }
+#theme { max-width: 132px; padding: 3px 4px; font-size: 12px; background: var(--panel, #1e1f26); color: inherit; border: 1px solid var(--border, #33343d); border-radius: 6px; }

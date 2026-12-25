@@ -23,7 +23,7 @@ using Streamer.bot.Common.Events;
 
 public class CPHInline
 {
-    public const string EngineVersion = "1.3.1";
+    public const string EngineVersion = "1.3.2";
     public const string WsSource = "stream-rewards";
 
     // ------------------------------------------------------------------ models
@@ -125,7 +125,10 @@ public class CPHInline
         public bool ShopOnlyWhileLive = true;
         public List<ShopItem> Shop = new List<ShopItem>();
 
-        // Christmas (everything off until switched on in the dock)
+        // Theme pack on the overlays: "none", "auto" (by date) or a theme id from shared/js/themes.js.
+        // Missing in 1.3.1 and older settings.json: taken from ChristmasLook on load.
+        public string Theme;
+        // Christmas (everything off until switched on in the dock). ChristmasLook only mirrors Theme now.
         public bool ChristmasLook = false;
         public bool PresentsEnabled = false;
         public int PresentEveryMinutes = 15;
@@ -1363,7 +1366,7 @@ public class CPHInline
                 {
                     Viewer v;
                     store.Viewers.TryGetValue("twitch:" + Arg("rsUserId"), out v);
-                    Broadcast("profile", new JObject { ["viewer"] = v == null ? null : ViewerObject(v), ["christmas"] = settings.ChristmasLook }, requestId);
+                    Broadcast("profile", new JObject { ["viewer"] = v == null ? null : ViewerObject(v), ["christmas"] = settings.ChristmasLook, ["theme"] = settings.Theme }, requestId);
                     break;
                 }
             case "dropPresent":
@@ -1404,6 +1407,9 @@ public class CPHInline
         s.FirstLevelXp = (int)Math.Max(1, Math.Min(s.MaxLevelXp / (s.MaxLevel - 1), s.FirstLevelXp));
         s.RanksVersion = s.RanksVersion ?? 2; // from the dock: it only ever shows upgraded ranks
         s.LevelUpActionId = s.LevelUpActionId ?? "";
+        s.Theme = s.Theme == null ? (s.ChristmasLook ? "christmas" : "none") : new string(s.Theme.Trim().ToLowerInvariant().Where(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-').Take(24).ToArray());
+        if (s.Theme.Length == 0) s.Theme = "none";
+        s.ChristmasLook = s.Theme == "christmas";
         foreach (var x in s.Ranks) { x.ActionId = x.ActionId ?? ""; x.Color = ""; x.Level = Math.Max(1, Math.Min(s.MaxLevel, x.Level)); x.Discount = Math.Max(0, Math.Min(MaxDiscount, x.Discount)); }
 
         var own = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1692,7 +1698,7 @@ public class CPHInline
             o["rank"] = i + 1;
             arr.Add(o);
         }
-        return new JObject { ["currency"] = settings.CurrencyName, ["total"] = store.Viewers.Count, ["christmas"] = settings.ChristmasLook, ["board"] = allTime ? "alltime" : "season", ["season"] = store.State.Season, ["entries"] = arr };
+        return new JObject { ["currency"] = settings.CurrencyName, ["total"] = store.Viewers.Count, ["christmas"] = settings.ChristmasLook, ["theme"] = settings.Theme, ["board"] = allTime ? "alltime" : "season", ["season"] = store.State.Season, ["entries"] = arr };
     }
 
     // Profile pictures via Streamer.bot's own Twitch connection, refreshed weekly.
@@ -1728,6 +1734,7 @@ public class CPHInline
             ["session"] = CurrentSession(),
             ["dataDir"] = dataDir,
             ["christmas"] = settings.ChristmasLook,
+            ["theme"] = settings.Theme,
             ["presents"] = settings.PresentsEnabled,
             ["season"] = store.State.Season,
             ["seasonStart"] = store.State.SeasonStartUtc,

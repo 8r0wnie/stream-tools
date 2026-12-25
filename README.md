@@ -88,7 +88,8 @@ build.ps1                    builds dist/
   The dock's Shop tab lists this PC's actions and commands (`catalog`). If Streamer.bot already has the command, you choose per item:
   BaldCoin takes it over, or viewers use `!buy word`. Taken-over commands are switched off in Streamer.bot and listed in
   `taken-commands.json`; they're switched back on when the item is removed, and by the uninstaller.
-- **Christmas:** present drops (`!open`), bonus on gifts + Top Santa, `!naughtyornice`, and decorations (`shared/js/christmas.js`).
+- **Theme packs** (`shared/js/themes.js`): a hat on the picture, a garland and falling (or rising) things on the alerts, the leaderboard and Chat Highlight cards. Picked in the BaldCoin dock's Themes tab (setting `Theme`); Chat Highlight follows it unless its own picker says otherwise. Themes: Christmas, New Year's, Valentine's Day, St. Patrick's Day, Patriotic (Memorial Day, July 4th, Veterans Day), Halloween, Thanksgiving, Winter, Spring, Summer, Autumn, Star Wars Day, Pokémon, Magic: The Gathering. "Automatic by date" picks the holiday near today, otherwise the season (the fandom themes are never picked automatically). All artwork is drawn for Stream Tools: no logos or official art. Preview any overlay with `?demo=…&theme=<id>`.
+- **Christmas extras:** present drops (`!open`), bonus on gifts + Top Santa, `!naughtyornice`. In the Themes tab.
   All off until switched on in the dock.
 - **Dock and overlays:** they call the engine via Streamer.bot's WebSocket server (`DoAction` with `rsCommand`),
   and the engine answers with `CPH.WebsocketBroadcastJson`.

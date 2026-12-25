@@ -38,8 +38,12 @@ THE BALDCOIN SHOP
   (viewers now pay for it), or viewers type !buy and its name and the old
   command stays as it is. Removing the item gives the old command back.
 
-CHRISTMAS
-  BaldCoin dock > Christmas > Turn it all on. Turn it all off when it's over.
+THEMES (HOLIDAYS, SEASONS AND MORE)
+  BaldCoin dock > Themes: pick one and the overlays change straight away.
+  "Automatic by date" picks the holiday or season for you.
+  Chat Highlight follows it; its own theme menu (next to Test) can override.
+  Christmas extras (presents, Top Santa, naughty or nice) are in the same tab:
+  Turn it all on. Turn it all off when it's over.
 
 IF THE BALDCOIN DOCK SAYS THE ENGINE ISN'T WORKING
   Give it a minute after Streamer.bot opens. If the message stays:

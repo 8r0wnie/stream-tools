@@ -327,27 +327,39 @@
     els.hide.disabled = !activeId;
   }
 
-  // BaldCoin, when it's installed: the viewer's level and rank, and the Christmas look.
+  // BaldCoin, when it's installed: the viewer's level and rank, and its theme.
   let rewards = null;
   let rewardsRetry = 0;
-  const treeOn = () => store.get("christmas", "") === "1";
-  function showTree() {
-    $("christmas").classList.toggle("on", treeOn());
+  // Theme: "" follows BaldCoin's, "none" is off, "auto" picks by date, or a theme id.
+  if (store.get("christmas", "") === "1" && !store.get("theme", "")) store.set("theme", "christmas"); // 1.3.1 and older
+  const themeSel = $("theme");
+  {
+    const T = window.StreamTools.themes;
+    const opt = (value, text) => Object.assign(document.createElement("option"), { value, textContent: text });
+    themeSel.append(opt("", "🎨 Same as BaldCoin"), opt("none", "🚫 No theme"), opt("auto", "📅 Automatic by date"));
+    let group = null;
+    for (const t of T.list) {
+      if (!group || group.label !== t.group) themeSel.appendChild((group = Object.assign(document.createElement("optgroup"), { label: t.group })));
+      group.appendChild(opt(t.id, `${t.emoji} ${t.name}`));
+    }
+    themeSel.value = store.get("theme", "");
+    if (themeSel.selectedIndex < 0) themeSel.value = "";
+    themeSel.addEventListener("change", () => {
+      store.set("theme", themeSel.value);
+      const v = themeSel.value;
+      toast(v === "" ? "Cards follow BaldCoin's theme." : v === "none" ? "No theme on the cards." : v === "auto" ? `Automatic theme: ${T.name("auto")} today.` : `${T.name(v)} theme, from the next card.`);
+    });
   }
-  $("christmas").addEventListener("click", () => {
-    store.set("christmas", treeOn() ? "" : "1");
-    showTree();
-    toast(treeOn() ? "Christmas look on, from the next card." : "Christmas look off.");
-  });
-  showTree();
 
   async function decorate(msg) {
-    msg.christmas = treeOn();
+    const own = store.get("theme", "");
+    msg.theme = own === "none" ? "" : own;
+    delete msg.christmas;
     delete msg.rank;
     if (!rewards || !rewards.ready || Date.now() < rewardsRetry) return;
     try {
       const p = await rewards.call("profile", { rsUserId: msg.platform === "twitch" ? msg.userId || "" : "" }, "profile", 1500);
-      msg.christmas = msg.christmas || p.christmas;
+      if (own === "") msg.theme = p.theme || (p.christmas ? "christmas" : "");
       const v = p.viewer;
       if (v && v.rankName) msg.rank = { level: v.level, maxLevel: v.maxLevel, name: v.rankName, coins: v.coins };
     } catch (_) {

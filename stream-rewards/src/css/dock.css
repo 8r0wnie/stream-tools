@@ -184,7 +184,7 @@ h3 { margin: 14px 2px 6px; font-size: 11px; text-transform: uppercase; letter-sp
 .settings label.check { justify-content: flex-start; }
 .save-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 4px 0 12px; position: sticky; bottom: 0; background: var(--bg); }
 
-/* ---- shop, levels, christmas ---- */
+/* ---- shop, levels, themes ---- */
 .small { font-size: 12px; margin: 2px 2px 8px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 8px; }
 .check { cursor: pointer; }
@@ -258,3 +258,12 @@ textarea { font: inherit; color: inherit; width: 100%; resize: vertical; }
 button.danger { border-color: var(--bad); color: var(--bad); width: 100%; }
 .help-out { margin-top: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
 .help-out p { margin: 0 0 6px; }
+
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; margin: 4px 0 2px; }
+.theme-grid h4 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.theme-grid button.theme { display: grid; grid-template-columns: 22px 1fr; align-items: center; column-gap: 6px; text-align: left; padding: 5px 8px; border: 1px solid var(--border); background: var(--panel); }
+.theme-grid button.theme .emoji { grid-row: span 2; font-size: 16px; text-align: center; }
+.theme-grid button.theme .name, .theme-grid button.theme small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-grid button.theme .name { font-size: 12px; line-height: 1.2; }
+.theme-grid button.theme small { color: var(--muted); font-size: 10px; }
+.theme-grid button.theme.on { border-color: var(--accent); background: rgba(255, 193, 7, 0.16); font-weight: 700; }

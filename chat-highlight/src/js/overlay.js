@@ -105,18 +105,19 @@
     coins.append(Number(rank.coins || 0).toLocaleString("en-US"));
   }
 
-  function fillChristmas(on) {
-    const X = window.StreamTools.christmas;
-    X.clear(card);
-    if (!on) return;
-    X.snow(card, 22, 420, { inset: "-70px -50px -60px", zIndex: "0" });
-    X.hat(card.querySelector(".avatar-wrap"), { width: "62%", left: "-5%", top: "-21%", transform: "rotate(-16deg)" });
-    X.lights(card.querySelector(".content"), 18, { left: "122px", right: "16px", bottom: "-13px" });
+  function fillTheme(id) {
+    const T = window.StreamTools.themes;
+    T.clear(card);
+    const theme = T.resolve(id);
+    if (!theme) return;
+    T.field(card, theme, 22, 420, { inset: "-70px -50px -60px", zIndex: "0" });
+    T.hat(card.querySelector(".avatar-wrap"), theme, { width: "62%", left: "-5%", top: "-21%", transform: "rotate(-16deg)" });
+    T.garland(card.querySelector(".content"), theme, 18, { left: "122px", right: "16px", bottom: "-13px" });
   }
 
   function fill(msg, avatarOk) {
     fillRank(msg.rank);
-    fillChristmas(msg.christmas);
+    fillTheme(msg.theme || (msg.christmas ? "christmas" : ""));
     const accent = pickAccent(msg);
     card.style.setProperty("--accent", accent);
     card.style.setProperty("--on-accent", CH.contrastText(accent));
@@ -199,7 +200,7 @@
   // Design preview in a normal browser:
   //   overlay.html?demo=twitch   (or youtube / facebook / tiktok / kick)
   //   add &event=cheer (or sub / gift / donation) for a paid highlight
-  //   add &level=1..100 for a BaldCoin rank (&coins=N for the balance), &christmas=1 for the Christmas look
+  //   add &level=1..100 for a BaldCoin rank (&coins=N for the balance), &theme=halloween (or any theme id) for a theme
   //   add &long=1 for a long message, &avatar=<image url> for a real picture
   const q = new URLSearchParams(location.search);
   if (q.has("demo")) {
@@ -209,7 +210,7 @@
       ? "Okay this is a really long message to check that the white box grows to fit everything. If someone writes a whole paragraph in chat it should wrap onto more lines and the font steps down a little so it still fits nicely on screen without covering the whole game."
       : "N2CY [Indominus Rex, Alpha]";
     const sample = CH.sampleMessages[q.get("event")];
-    const extras = { christmas: q.has("christmas"), rank: q.has("level") ? { level: +q.get("level"), name: q.get("rank") || "Shiny Dome", coins: q.has("coins") ? +q.get("coins") : 12480 } : null };
+    const extras = { theme: q.get("theme") || (q.has("christmas") ? "christmas" : ""), rank: q.has("level") ? { level: +q.get("level"), name: q.get("rank") || "Shiny Dome", coins: q.has("coins") ? +q.get("coins") : 12480 } : null };
     if (sample) show(Object.assign({ id: "demo", avatar: q.get("avatar") || null }, sample, extras));
     else show({
       ...extras,

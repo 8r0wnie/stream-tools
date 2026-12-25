@@ -1,4 +1,4 @@
-// BaldCoin dock: Shop, Levels and Christmas tabs. Everything that connects BaldCoin to the
+// BaldCoin dock: Shop, Levels and Themes tabs. Everything that connects BaldCoin to the
 // Streamer.bot actions and commands on this PC is set up here.
 (function () {
   "use strict";
@@ -421,27 +421,57 @@
   });
   $("test-level").onclick = () => sb.call("testAlert", {}, "tested").then(() => toast("Sent a test level-up to the alerts overlay.")).catch((e) => toast(e.message));
 
-  // ---- Christmas tab ---------------------------------------------------------------
-  const xmas = $("christmas");
+  // ---- Themes tab (theme packs + the Christmas extras) ------------------------------
+  const xmas = $("themes");
+  const themeInput = xmas.querySelector('[data-key="Theme"]');
+  const T = ST.themes;
+  function showThemes() {
+    const grid = $("theme-grid");
+    const now = themeInput.value || "none";
+    const today = T.name("auto");
+    const choices = [{ id: "none", emoji: "🚫", name: "No theme" }, { id: "auto", emoji: "📅", name: "Automatic by date", note: `today: ${today}` }, ...T.list];
+    grid.replaceChildren();
+    let group = "";
+    for (const t of choices) {
+      if (t.group && t.group !== group) grid.appendChild(el("h4", { textContent: (group = t.group) }));
+      const b = button("", () => {
+        themeInput.value = t.id;
+        showThemes();
+        saveChristmas();
+      }, "theme" + (t.id === now ? " on" : ""));
+      b.append(el("span", { className: "emoji", textContent: t.emoji }), el("span", { className: "name", textContent: t.name }));
+      if (t.note) b.append(el("small", { textContent: t.note }));
+      b.title = t.note ? `${t.name}: ${t.note}` : t.name;
+      grid.appendChild(b);
+    }
+  }
   async function loadChristmas() {
     try {
       D.fill(xmas, await sb.call("getSettings", {}, "settings", 20000));
-      $("christmas-status").textContent = "";
+      showThemes();
+      $("themes-status").textContent = "";
     } catch (e) {
-      $("christmas-status").textContent = e.message;
+      $("themes-status").textContent = e.message;
     }
   }
   async function saveChristmas() {
     try {
       await D.save((s) => D.read(xmas, s));
       await loadChristmas();
-      $("christmas-status").textContent = "Saved ✓";
+      const id = themeInput.value;
+      $("themes-status").textContent = "Saved ✓ " + (id === "none" ? "No theme" : id === "auto" ? `Automatic (${T.name("auto")} today)` : T.name(id));
     } catch (e) {
-      $("christmas-status").textContent = e.message;
+      $("themes-status").textContent = e.message;
     }
   }
   xmas.addEventListener("submit", (ev) => { ev.preventDefault(); saveChristmas(); });
-  const all = (on) => () => { xmas.querySelectorAll(".switch").forEach((c) => (c.checked = on)); saveChristmas(); };
+  const all = (on) => () => {
+    xmas.querySelectorAll(".switch").forEach((c) => (c.checked = on));
+    if (on) themeInput.value = "christmas";
+    else if (themeInput.value === "christmas") themeInput.value = "none";
+    showThemes();
+    saveChristmas();
+  };
   $("christmas-on").onclick = all(true);
   $("christmas-off").onclick = all(false);
   $("drop-present").onclick = () => sb.call("dropPresent", {}, "dropped").then(() => toast("Present dropped!")).catch((e) => toast(e.message));
@@ -450,5 +480,5 @@
   D.onReady(checkOwn);
   D.onTab("shop", () => loadShop());
   D.onTab("levels", loadLevels);
-  D.onTab("christmas", loadChristmas);
+  D.onTab("themes", loadChristmas);
 })();

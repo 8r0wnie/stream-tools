@@ -12,7 +12,7 @@
   $("stage").className = "stage " + config.alerts.position;
   box.className = "present " + config.alerts.presentPosition;
   if (config.alerts.scale !== 1) card.style.zoom = box.style.zoom = config.alerts.scale;
-  let christmas = false;
+  let theme = ""; // the dock's theme, already resolved
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -72,13 +72,13 @@
     coinBurst(card, coins);
     const pic = el("div", "pic");
     pic.appendChild(SR.avatar(v, color));
-    if (christmas) ST.christmas.hat(pic, { width: "62%", left: "-6%", top: "-22%", transform: "rotate(-16deg)" });
+    ST.themes.hat(pic, theme, { width: "62%", left: "-6%", top: "-22%", transform: "rotate(-16deg)" });
     const content = el("div", "content");
     content.append(el("div", "bar", name));
     const white = el("div", "white");
     white.append(el("b", "", big), el("span", "", small));
     content.appendChild(white);
-    if (christmas) ST.christmas.lights(white, 12, { left: "110px", right: "14px", bottom: "-10px" });
+    ST.themes.garland(white, theme, 12, { left: "110px", right: "14px", bottom: "-10px" });
     card.append(pic, content);
   }
 
@@ -105,7 +105,7 @@
       line.append(el("b", "", at(g.from)), " gave ", el("b", "", at(g.to)), ` ${SR.fmt(g.amount)}`);
       card.append(row, line);
       if (g.bonus > 0) card.append(el("small", "", `Santa added ${SR.fmt(g.bonus)} more!`));
-      if (christmas) ST.christmas.lights(card, 14, { left: "22px", right: "22px", top: "-6px" });
+      ST.themes.garland(card, theme, 14, { left: "22px", right: "22px", top: "-6px" });
     }, 4500);
   }
 
@@ -181,7 +181,7 @@
 
   function handle(msg) {
     const d = msg.data;
-    if (msg.type === "status") christmas = !!d.christmas;
+    if (msg.type === "status") theme = ST.themes.resolve(d.theme || (d.christmas ? "christmas" : ""));
     else if (msg.type === "levelUp" && d.show !== false) levelUp(d);
     else if (msg.type === "gift") gift(d);
     else if (msg.type === "topSanta") topSanta(d);
@@ -190,11 +190,11 @@
     else if (msg.type === "presentEnd") endPresent(d);
   }
 
-  // ---- design preview: alerts.html?demo=level | rank | gift | santa | present (add &christmas=1, &level=N&rank=Name)
+  // ---- design preview: alerts.html?demo=level | rank | gift | santa | present (add &theme=halloween or any theme id, &level=N&rank=Name)
   const q = new URLSearchParams(location.search);
   if (q.has("demo")) {
     document.body.style.background = "linear-gradient(135deg, #2b3a55, #5a3d5c)";
-    christmas = q.has("christmas");
+    theme = ST.themes.resolve(q.get("theme") || (q.has("christmas") ? "christmas" : ""));
     const v = { name: "BaldEagle42", level: +(q.get("level") || 7), rankName: q.get("rank") || "Bed Head", amount: 850 };
     const o = { name: "TangentTim" };
     const demo = {

@@ -75,17 +75,18 @@
     score.appendChild(small);
   }
 
-  // Christmas look, switched on in the dock's Christmas tab.
-  let christmas = false;
-  function decorate(on) {
-    if (on === christmas) return;
-    christmas = on;
-    const X = ST.christmas;
-    X.clear(board);
-    if (!on) return;
-    X.snow(board, 26, board.offsetHeight || 600, { inset: "-40px -20px -20px", zIndex: "-1" });
-    X.hat(document.getElementById("coin"), { width: "82%", left: "-8%", top: "-34%", transform: "rotate(-4deg)" });
-    X.lights(titleEl, 16, { left: "84px", right: "16px", bottom: "-11px" });
+  // Theme, picked in the dock's Themes tab.
+  let shownTheme = "";
+  function decorate(id) {
+    const T = ST.themes;
+    const theme = T.resolve(id);
+    if (theme === shownTheme) return;
+    shownTheme = theme;
+    T.clear(board);
+    if (!theme) return;
+    T.field(board, theme, 26, board.offsetHeight || 600, { inset: "-40px -20px -20px", zIndex: "-1" });
+    T.hat(document.getElementById("coin"), theme, { width: "82%", left: "-8%", top: "-34%", transform: "rotate(-4deg)" });
+    T.garland(titleEl, theme, 16, { left: "84px", right: "16px", bottom: "-11px" });
   }
 
   const scoreOf = (e) => (lb.show === "coins" ? e.coins : allTime ? e.xp : e.seasonXp ?? e.xp);
@@ -93,7 +94,7 @@
   function render(data) {
     const entries = (data.entries || []).slice(0, lb.count);
     board.hidden = false;
-    decorate(!!data.christmas);
+    decorate(data.theme || (data.christmas ? "christmas" : ""));
     setTitle(data);
     const signature = data.season + ";" + entries.map((e) => `${e.key}:${scoreOf(e)}:${e.coins}`).join("|");
     if (signature === lastSignature) return;
@@ -174,7 +175,7 @@
     let xp = [9876, 7420, 5310, 3205, 2210, 1180, 640];
     const make = () => ({
       currency: "BaldCoin",
-      christmas: q.has("christmas"),
+      theme: q.get("theme") || (q.has("christmas") ? "christmas" : ""),
       entries: names
         .map((n, i) => ({ key: "k" + i, name: n, login: n.toLowerCase(), xp: xp[i] * 4, seasonXp: xp[i] / 3, shine: Math.floor(Math.sqrt(xp[i] / 50)), coins: Math.round(xp[i] * 0.6), level: Math.min(100, Math.floor(xp[i] / 99)), avatar: q.get("avatar") && i % 2 === 0 ? q.get("avatar") : null }))
         .sort((a, b) => b.xp - a.xp),
