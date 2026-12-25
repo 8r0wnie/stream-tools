@@ -10,6 +10,8 @@
   let currency = "BaldCoin";
   let selectedKey = null;
   let boardTimer = null;
+  let boardMode = "season"; // or "alltime"
+  let season = 1;
 
   // ---- UI helpers ------------------------------------------------------------
   function toast(text) {
@@ -63,12 +65,15 @@
     const b = document.createElement("b");
     b.textContent = e.name || e.login;
     const s = document.createElement("small");
-    s.textContent = `Level ${e.level}` + (e.rankName ? " · " + e.rankName : "");
+    const allTime = boardMode === "alltime" && rank;
+    s.textContent = allTime
+      ? `Shine ${e.shine ?? 0} · season level ${e.level}`
+      : `Level ${e.level}` + (e.rankName ? " · " + e.rankName : "") + " · " + ST.rarity(e.level, e.maxLevel).name + (e.shine ? ` · ✦${e.shine}` : "");
     who.append(b, s);
     const nums = document.createElement("span");
     nums.className = "nums";
     const xp = document.createElement("b");
-    xp.textContent = SR.fmt(e.xp) + " XP";
+    xp.textContent = SR.fmt(allTime ? e.xp : e.seasonXp ?? e.xp) + " XP";
     const coins = document.createElement("small");
     coins.textContent = SR.fmt(e.coins) + " " + currency;
     nums.append(xp, coins);
@@ -101,6 +106,7 @@
     onEvent(msg) {
       if (msg.type === "award") addActivity(msg.data);
       if (msg.type === "status") showStatus(msg.data);
+      if (msg.type === "season") sb.call("status", {}, "status").then((st) => { showStatus(st); scheduleBoard(); }).catch(() => {});
       if (msg.type === "leaderboard" && !msg.requestId) scheduleBoard();
       if (msg.type === "gift") {
         addActivity({ amount: -msg.data.amount, name: msg.data.from.name, reason: "gave to " + msg.data.to.name + (msg.data.bonus ? ` (Santa +${msg.data.bonus})` : "") });
@@ -163,24 +169,35 @@
   function showStatus(s) {
     currency = s.currency || currency;
     $("currency").textContent = currency;
-    $("summary").textContent = `${SR.fmt(s.viewers)} viewers tracked · engine v${s.engineVersion}`;
+    season = s.season || 1;
+    const week = s.seasonStart ? Math.floor((Date.now() - new Date(s.seasonStart)) / (7 * 864e5)) + 1 : 1;
+    $("summary").textContent = `${SR.fmt(s.viewers)} viewers · season ${season}, week ${week} of ${s.seasonWeeks || 12} · engine v${s.engineVersion}`;
+    $("board-mode").querySelector('[data-board="season"]').textContent = `Season ${season}`;
     if (s.earning) setPill($("live-status"), "live", s.live ? "Live" : "Earning", "Viewers are earning " + currency);
     else setPill($("live-status"), "", "Offline", "Not live: nobody earns until the stream starts (or OBS starts streaming)");
   }
 
   async function loadBoard() {
-    const data = await sb.call("leaderboard", { rsLimit: 25 }, "leaderboard");
+    const data = await sb.call("leaderboard", { rsLimit: 25, rsBoard: boardMode }, "leaderboard");
     const list = $("board");
     list.textContent = "";
     if (!data.entries.length) {
       const li = document.createElement("li");
       li.className = "muted";
-      li.textContent = `Nobody has earned ${currency} yet.`;
+      li.textContent = boardMode === "alltime" ? `Nobody has earned ${currency} yet.` : `Nobody has earned XP in season ${data.season || season} yet.`;
       list.appendChild(li);
       return;
     }
     data.entries.forEach((e) => list.appendChild(entryRow(e, e.rank)));
   }
+
+  $("board-mode").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-board]");
+    if (!b) return;
+    boardMode = b.dataset.board;
+    for (const x of $("board-mode").children) x.classList.toggle("on", x === b);
+    loadBoard().catch((e) => toast(e.message));
+  });
 
   function scheduleBoard() {
     clearTimeout(boardTimer);
@@ -239,10 +256,16 @@
     av.textContent = "";
     av.appendChild(SR.avatar(v, "#ffc107"));
     $("detail-name").textContent = v.name || v.login;
-    $("detail-sub").textContent = `Level ${v.level}${v.rankName ? " " + v.rankName : ""} · ${SR.fmt(v.xpToNext)} XP to level ${v.level + 1}`;
+    const rarity = ST.rarity(v.level, v.maxLevel).name;
+    $("detail-sub").textContent = `Level ${v.level}${v.rankName ? " " + v.rankName : ""} (${rarity}) · ` + (v.level >= (v.maxLevel || 100) ? "max level" : `${SR.fmt(v.xpToNext)} XP to level ${v.level + 1}`);
+    const off = v.discount ? `${v.discount}% (rank ${v.rankDiscount ?? 0}% + Shine ${v.shineDiscount ?? 0}%)` : "none";
     const stats = [
       [currency, SR.fmt(v.coins)],
-      ["XP", SR.fmt(v.xp)],
+      [`Season ${v.season || season} XP`, SR.fmt(v.seasonXp ?? v.xp)],
+      ["Lifetime XP", SR.fmt(v.xp)],
+      ["Shine level", `${v.shine ?? 0} (${SR.fmt(v.shineToNext ?? 0)} XP to next)`],
+      ["Shop discount", off],
+      ...(v.seasons || []).slice(-6).reverse().map((r) => [`Season ${r.Season}`, `Level ${r.Level}, #${r.Place}`]),
       ["Messages", SR.fmt(v.messages)],
       ["Watched", `${SR.fmt(Math.floor(v.watchMinutes / 60))}h ${v.watchMinutes % 60}m`],
       ["Bits", SR.fmt(v.bits)],
@@ -369,7 +392,7 @@
     });
   }
 
-  window.BaldCoinDock = { sb, toast, fill, read, save, onTab: (name, load) => (tabLoaders[name] = load), onReady: (f) => readyHooks.push(f) };
+  window.BaldCoinDock = { sb, toast, fill, read, save, showStatus, onTab: (name, load) => (tabLoaders[name] = load), onReady: (f) => readyHooks.push(f) };
   $("test-chat").addEventListener("click", () => sb.call("testChat", {}, "tested", 15000).then(toast).catch((e) => toast(e.message)));
 
   ST.showUpdateBanner($("update"));

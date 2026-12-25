@@ -20,7 +20,9 @@ window.STREAM_REWARDS_CONFIG = {
     // top-left | top-right | bottom-left | bottom-right | center-left | center-right
     position: "top-right",
     scale: 1,
-    // "xp" (lifetime, default) or "coins" (current balance)
+    // "xp" (default) or "coins" (current balance)
     show: "xp",
+    // "season" (this season's XP and levels, default) or "alltime" (lifetime XP and Shine levels)
+    board: "season",
   },
 };

@@ -3,6 +3,7 @@
 (function () {
   "use strict";
   const SR = window.StreamRewards;
+  const ST = window.StreamTools;
   const D = window.BaldCoinDock;
   const { sb, toast } = D;
   const $ = (id) => document.getElementById(id);
@@ -252,30 +253,137 @@
     s.value = value || "";
     return s;
   }
+  // The color is the level's rarity, so it follows the level box.
   function rankRow(r) {
+    const level = el("input", { type: "number", min: "1", max: String(settings.MaxLevel || 100), value: r.Level, className: "r-level", title: "From level" });
+    const swatch = el("span", { className: "r-rarity" });
+    const paint = () => { swatch.title = ST.paintRarity(swatch, +level.value || 1, settings.MaxLevel).name; showDiscounts(); };
+    level.oninput = paint;
+    const discount = el("input", { type: "number", min: "0", max: "90", value: r.Discount, className: "r-discount", title: "Extra percent off in the shop. Every rank reached adds its own, so they add up." });
+    discount.oninput = showDiscounts;
     const row = el("div", { className: "rank-row" },
-      el("input", { type: "number", min: "1", value: r.Level, className: "r-level", title: "From level" }),
-      el("input", { type: "color", value: r.Color, className: "r-color", title: "Color" }),
+      level,
+      swatch,
       el("input", { type: "text", value: r.Name, className: "r-name", placeholder: "Rank name" }),
-      el("input", { type: "number", min: "0", max: "100", value: r.Discount, className: "r-discount", title: "Percent off in the shop" }),
-      button("×", () => row.remove(), "x"));
+      discount,
+      el("span", { className: "r-total", title: "What someone at this rank gets off in total" }),
+      button("×", () => { row.remove(); showDiscounts(); }, "x"));
+    setTimeout(paint);
     const action = actionSelect(r.ActionId);
     action.title = "Streamer.bot action to run when someone reaches this rank";
     row.append(action);
     return row;
   }
-  function preview() {
-    const step = Math.max(1, +$("xp-step").value || 1);
-    const per = Math.max(1, +$("xp-stream").value || 1);
-    $("curve").textContent = "";
-    for (const l of [2, 5, 10, 15, 20, 30, 50]) {
-      const xp = (step * l * (l - 1)) / 2;
-      const streams = Math.ceil(xp / per);
-      $("curve").append(el("tr", {}, el("td", { textContent: "Level " + l }), el("td", { textContent: SR.fmt(xp) + " XP" }), el("td", { textContent: `${streams} stream${streams === 1 ? "" : "s"}` })));
+  // Running total under each rank: what someone at that rank gets off in the shop (capped at 90%).
+  function showDiscounts() {
+    const rows = [...$("ranks").children].sort((a, b) => (+a.querySelector(".r-level").value || 1) - (+b.querySelector(".r-level").value || 1));
+    let total = 0;
+    for (const r of rows) {
+      total += +r.querySelector(".r-discount").value || 0;
+      r.querySelector(".r-total").textContent = "= " + Math.min(90, total) + "%";
     }
   }
-  $("xp-step").oninput = $("xp-stream").oninput = preview;
-  $("rank-add").onclick = () => $("ranks").appendChild(rankRow({ Level: 1, Name: "", Color: "#888888", Discount: 0, ActionId: "" }));
+  // ---- Level curve calculator ------------------------------------------------
+  // Same formula as XpFor() in RewardsEngine.cs: level L costs first + growth * (L - 2) more than L-1,
+  // with growth chosen so the top level takes exactly maxXp.
+  function xpFor(level, maxLevel, maxXp, first) {
+    if (level <= 1) return 0;
+    if (level >= maxLevel) return maxXp;
+    const growth = Math.max(0, (maxXp - first * (maxLevel - 1)) / (((maxLevel - 1) * (maxLevel - 2)) / 2));
+    const n = level - 1;
+    return Math.round(first * n + (growth * n * (n - 1)) / 2);
+  }
+  function levelFor(xp, maxLevel, maxXp, first) {
+    let l = 1;
+    while (l < maxLevel && xpFor(l + 1, maxLevel, maxXp, first) <= xp) l++;
+    return l;
+  }
+  // What one stream pays without bonuses: watching, the first-chat bonus, and messages sent far enough
+  // apart that each pays the full chat amount.
+  function perStream(s, hours, msgs) {
+    const watch = Math.floor((hours * 60) / Math.max(1, s.WatchMinutes)) * s.WatchPoints;
+    return { watch, regular: watch + (msgs > 0 ? s.FirstChatBonus : 0) + msgs * s.ChatPointsMax };
+  }
+  function plan() {
+    const max = settings.MaxLevel || 100;
+    const hours = Math.max(0.5, +$("plan-hours").value || 2);
+    const msgs = Math.max(0, +$("plan-msgs").value || 0);
+    const streams = Math.max(1, +$("plan-streams").value || 1);
+    const per = perStream(settings, hours, msgs);
+    const maxXp = Math.max(max - 1, Math.round((per.regular * streams) / 100) * 100);
+    const first = Math.max(1, Math.min(Math.floor(maxXp / (max - 1)), +$("xp-first").value || 1));
+    return { max, streams, per, maxXp, first };
+  }
+  function preview() {
+    const p = plan();
+    $("curve-sum").textContent = `A regular earns about ${SR.fmt(p.per.regular)} XP a stream (watching only: ${SR.fmt(p.per.watch)}). Level ${p.max} takes ${SR.fmt(p.maxXp)} XP; level 2 costs ${p.first}, level ${p.max} costs ${SR.fmt(p.maxXp - xpFor(p.max - 1, p.max, p.maxXp, p.first))}.`;
+    $("curve").textContent = "";
+    const cell = (xp) => {
+      const l = levelFor(xp, p.max, p.maxXp, p.first);
+      const td = el("td", { textContent: `Lv ${l} ` });
+      const tag = el("span", { className: "r-band" });
+      tag.textContent = ST.paintRarity(tag, l, p.max).name;
+      td.append(tag);
+      return td;
+    };
+    for (let n = 1; n <= Math.max(12, p.streams + 3); n++)
+      $("curve").append(el("tr", {}, el("td", { textContent: String(n) }), cell(p.per.watch * n), cell(p.per.regular * n)));
+  }
+  for (const id of ["plan-hours", "plan-msgs", "plan-streams", "xp-first"]) $(id).oninput = () => { preview(); shinePreview(); };
+
+  // ---- Shine: same formula as ShineXpFor() in RewardsEngine.cs ------------
+  const shineXp = (p, first, growth) => first * p + (growth * p * (p - 1)) / 2;
+  function shineFor(xp, first, growth) {
+    let p = 0;
+    while (shineXp(p + 1, first, growth) <= xp) p++;
+    return p;
+  }
+  function shinePreview() {
+    const first = Math.max(1, +$("pg-first").value || 1);
+    const growth = Math.max(0, +$("pg-growth").value || 0);
+    const every = Math.max(1, +$("pg-every").value || 1);
+    const max = Math.max(0, +$("pg-max").value || 0);
+    const per = plan().per.regular;
+    const weeks = Math.max(1, +$("season-weeks").value || 12);
+    const at = (streams) => shineFor(per * streams, first, growth);
+    const one = at(weeks), year = at(50), three = at(150);
+    $("pg-sum").textContent = `A regular (${SR.fmt(per)} XP a stream, weekly) reaches about Shine level ${one} after one season, ${year} after a year and ${three} after three years. ` +
+      `That's ${Math.min(max, Math.floor(year / every))}% off after a year, up to ${max}% at Shine level ${every * max}.`;
+  }
+  for (const id of ["pg-first", "pg-growth", "pg-every", "pg-max", "season-weeks"]) $(id).oninput = shinePreview;
+
+  // ---- Seasons -------------------------------------------------------------------
+  // Two clicks, because it can't be undone (OBS docks can't show confirm dialogs).
+  let season = null;
+  let armed = null;
+  function showSeason(st) {
+    season = st.season;
+    const week = Math.floor((Date.now() - new Date(st.seasonStart)) / (7 * 864e5)) + 1;
+    $("season-now").textContent = `Season ${st.season} started ${new Date(st.seasonStart).toLocaleDateString()} (week ${week} of ${st.seasonWeeks}).`;
+    $("season-start").textContent = `End season ${st.season} and start season ${st.season + 1}`;
+  }
+  $("season-start").onclick = async () => {
+    const btn = $("season-start");
+    if (!armed) {
+      btn.textContent = `Click again to end season ${season}. This can't be undone.`;
+      armed = setTimeout(() => { armed = null; btn.textContent = `End season ${season} and start season ${season + 1}`; }, 6000);
+      return;
+    }
+    clearTimeout(armed);
+    armed = null;
+    btn.disabled = true;
+    try {
+      const st = await sb.call("startSeason", { rsSeason: season }, "status", 30000);
+      showSeason(st);
+      D.showStatus(st);
+      toast(`Season ${st.season} has started. Everyone is back to level 1.`);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $("rank-add").onclick = () => $("ranks").appendChild(rankRow({ Level: 1, Name: "", Discount: 0, ActionId: "" }));
 
   async function loadLevels() {
     try {
@@ -286,6 +394,8 @@
       pick.id = "levelup-action";
       $("levelup-action").replaceWith(pick);
       preview();
+      shinePreview();
+      showSeason(await sb.call("status", {}, "status"));
       $("levels-status").textContent = "";
     } catch (e) {
       $("levels-status").textContent = e.message;
@@ -296,13 +406,13 @@
     const Ranks = [...$("ranks").children].map((r) => ({
       Level: +r.querySelector(".r-level").value || 1,
       Name: r.querySelector(".r-name").value.trim(),
-      Color: r.querySelector(".r-color").value,
       Discount: +r.querySelector(".r-discount").value || 0,
       ActionId: r.querySelector(".action").value,
     })).filter((r) => r.Name);
     const LevelUpActionId = $("levelup-action").value;
     try {
-      await D.save((s) => Object.assign(D.read(levelsForm, s), { Ranks, LevelUpActionId }));
+      const { maxXp, first } = plan();
+      await D.save((s) => Object.assign(D.read(levelsForm, s), { Ranks, LevelUpActionId, MaxLevelXp: maxXp, FirstLevelXp: first }));
       await loadLevels();
       $("levels-status").textContent = "Saved ✓";
     } catch (e) {

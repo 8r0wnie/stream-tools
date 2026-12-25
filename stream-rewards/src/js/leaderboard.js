@@ -11,7 +11,12 @@
   const rowsEl = document.getElementById("rows");
   const titleEl = board.querySelector(".title");
   document.getElementById("coin").innerHTML = SR.coinSvg; // trusted static SVG
-  document.getElementById("title-text").textContent = lb.title;
+  const allTime = lb.board === "alltime";
+  const customTitle = lb.title !== "BaldCoin Leaderboard";
+  function setTitle(data) {
+    document.getElementById("title-text").textContent = customTitle ? lb.title : allTime ? "All-Time Leaderboard" : `Season ${data.season || 1} Leaderboard`;
+  }
+  setTitle({});
   stage.className = "stage " + lb.position;
   if (lb.scale !== 1) board.style.zoom = lb.scale;
 
@@ -54,10 +59,17 @@
       else old.style.setProperty("--ring", color);
     } else li.prepend(fresh);
     li.querySelector(".name").textContent = e.name || e.login;
-    li.querySelector(".level").textContent = "LV " + e.level;
+    const lv = li.querySelector(".level");
+    if (allTime) {
+      lv.textContent = "✦ " + (e.shine || 0);
+      lv.classList.add("shine");
+    } else {
+      lv.textContent = "LV " + e.level;
+      ST.paintRarity(lv, e.level, e.maxLevel);
+    }
     li.querySelector(".rank").textContent = rank;
     const score = li.querySelector(".score");
-    score.textContent = SR.fmt(lb.show === "coins" ? e.coins : e.xp);
+    score.textContent = SR.fmt(scoreOf(e));
     const small = document.createElement("small");
     small.textContent = lb.show === "coins" ? "BC" : "XP";
     score.appendChild(small);
@@ -76,11 +88,14 @@
     X.lights(titleEl, 16, { left: "84px", right: "16px", bottom: "-11px" });
   }
 
+  const scoreOf = (e) => (lb.show === "coins" ? e.coins : allTime ? e.xp : e.seasonXp ?? e.xp);
+
   function render(data) {
     const entries = (data.entries || []).slice(0, lb.count);
     board.hidden = false;
     decorate(!!data.christmas);
-    const signature = entries.map((e) => `${e.key}:${e.xp}:${e.coins}`).join("|");
+    setTitle(data);
+    const signature = data.season + ";" + entries.map((e) => `${e.key}:${scoreOf(e)}:${e.coins}`).join("|");
     if (signature === lastSignature) return;
     const firstRender = lastSignature === "";
     lastSignature = signature;
@@ -90,7 +105,7 @@
       rows.clear();
       const empty = document.createElement("li");
       empty.className = "empty";
-      empty.textContent = `No ${data.currency || "BaldCoin"} yet. Say hi in chat!`;
+      empty.textContent = allTime ? `No ${data.currency || "BaldCoin"} yet. Say hi in chat!` : "New season! Say hi in chat to get on the board.";
       rowsEl.appendChild(empty);
       return;
     }
@@ -115,7 +130,7 @@
         r = { el: buildRow(e), score: -1 };
         rows.set(e.key, r);
       }
-      const value = lb.show === "coins" ? e.coins : e.xp;
+      const value = scoreOf(e);
       const changed = !isNew && r.score !== value;
       fillRow(r.el, e, i + 1);
       r.score = value;
@@ -161,8 +176,9 @@
       currency: "BaldCoin",
       christmas: q.has("christmas"),
       entries: names
-        .map((n, i) => ({ key: "k" + i, name: n, login: n.toLowerCase(), xp: xp[i], coins: Math.round(xp[i] * 0.6), level: Math.floor((1 + Math.sqrt(1 + xp[i] / 12.5)) / 2), avatar: q.get("avatar") && i % 2 === 0 ? q.get("avatar") : null }))
+        .map((n, i) => ({ key: "k" + i, name: n, login: n.toLowerCase(), xp: xp[i] * 4, seasonXp: xp[i] / 3, shine: Math.floor(Math.sqrt(xp[i] / 50)), coins: Math.round(xp[i] * 0.6), level: Math.min(100, Math.floor(xp[i] / 99)), avatar: q.get("avatar") && i % 2 === 0 ? q.get("avatar") : null }))
         .sort((a, b) => b.xp - a.xp),
+      season: 2,
     });
     render(make());
     if (q.has("animate")) setInterval(() => { xp = xp.map((v, i) => v + Math.round(Math.random() * (i === 4 ? 4000 : 400))); render(make()); }, 3000);
@@ -183,13 +199,14 @@
     },
     onEvent(msg) {
       // The engine broadcasts its top 10 after changes; fetch more only if we show more.
-      if (msg.type === "leaderboard" && !msg.requestId && lb.count <= 10) render(msg.data);
+      // The pushed board is this season's top 10: anything else asks for its own.
+      if (msg.type === "leaderboard" && !msg.requestId && lb.count <= 10 && !allTime) render(msg.data);
       else if (msg.type === "leaderboard" && !msg.requestId) scheduleRefresh();
-      else if (msg.type === "settings") scheduleRefresh();
+      else if (msg.type === "settings" || msg.type === "season") scheduleRefresh();
     },
   });
   function refresh() {
-    client.call("leaderboard", { rsLimit: lb.count }, "leaderboard", 30000).then(render).catch((e) => {
+    client.call("leaderboard", { rsLimit: lb.count, rsBoard: lb.board }, "leaderboard", 30000).then(render).catch((e) => {
       console.warn("[baldcoin]", e.message);
       if (client.ready) scheduleRefresh(10000); // the engine may still be starting
     });

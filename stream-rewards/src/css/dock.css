@@ -221,9 +221,10 @@ textarea { font: inherit; color: inherit; width: 100%; resize: vertical; }
 .curve { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .curve td { padding: 2px 4px; border-top: 1px solid var(--border); }
 .curve td + td { text-align: right; color: var(--muted); }
-.rank-row { display: grid; grid-template-columns: 52px 32px 1fr 52px 28px; gap: 4px; margin-bottom: 8px; }
+.rank-row { display: grid; grid-template-columns: 52px 22px 1fr 46px 42px 28px; gap: 4px; margin-bottom: 8px; }
 .rank-row input { width: 100%; }
-.rank-row input[type="color"] { padding: 1px; height: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.rank-row .r-rarity { border-radius: 6px; border: 1px solid var(--border); }
+.rank-row .r-total { align-self: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .rank-row .x { padding: 0; }
 .rank-row .action { grid-column: 1 / -1; font-size: 12px; padding: 3px 6px; }
 .settings label select { flex: 0 1 220px; }
@@ -249,3 +250,9 @@ textarea { font: inherit; color: inherit; width: 100%; resize: vertical; }
   10%, 80% { opacity: 1; transform: translate(-50%, 0); }
   100% { opacity: 0; }
 }
+.curve th { padding: 2px 4px; font-size: 11px; font-weight: 700; color: var(--muted); text-align: left; }
+.curve .r-band { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 800; }
+.seg { display: flex; gap: 4px; margin-bottom: 8px; }
+.seg button { flex: 1; }
+.seg button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+button.danger { border-color: var(--bad); color: var(--bad); width: 100%; }

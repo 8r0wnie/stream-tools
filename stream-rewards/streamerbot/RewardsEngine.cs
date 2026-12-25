@@ -23,7 +23,7 @@ using Streamer.bot.Common.Events;
 
 public class CPHInline
 {
-    public const string EngineVersion = "1.2.0";
+    public const string EngineVersion = "1.3.0";
     public const string WsSource = "stream-rewards";
 
     // ------------------------------------------------------------------ models
@@ -78,21 +78,36 @@ public class CPHInline
         public List<string> OwnTakeOver = new List<string>();  // Streamer.bot commands switched off so only BaldCoin answers
         public List<string> OwnClashOk = new List<string>();   // Streamer.bot commands that may answer as well
 
-        // Levels: each level takes LevelXpStep more XP than the one before.
-        public int LevelXpStep = 70;
+        // Levels: reaching MaxLevel takes MaxLevelXp in all. Level 2 costs FirstLevelXp, and every level
+        // after costs the same bit more than the one before (worked out from the two). Set from the dock's
+        // calculator, which also keeps what it was planned for (Plan*), e.g. 9 streams of ~415 XP = 3,700.
+        public long MaxLevelXp = 3700;
+        public int FirstLevelXp = 20;
+        public double PlanStreamHours = 2;
+        public int PlanMessages = 30;
+        public int PlanStreams = 9;
+        public int LevelXpStep = 70;    // unused since 1.3.0 (the old curve), kept so older settings still load
+
+        // Seasons: the level above is the season level, from XP earned this season. Starting a new season
+        // (from the dock) saves everyone's result and sets season XP back to 0. Coins and lifetime XP stay.
+        public int SeasonWeeks = 12;    // only for showing "week 3 of 12"; seasons start when the dock says so
+        // Shine: from all XP ever earned, never reset. Shine P takes ShineFirstXp * P + ShineGrowthXp * P(P-1)/2,
+        // so each one costs a little more than the one before. Every ShineDiscountEvery shine levels add 1% off
+        // in the shop, up to ShineDiscountMax, on top of the season rank's discount.
+        public int ShineFirstXp = 500;
+        public int ShineGrowthXp = 25;
+        public int ShineDiscountEvery = 10;
+        public int ShineDiscountMax = 10;
         public bool LevelUpAlerts = true;
         public bool LevelUpChat = true;
         public int LevelUpMinLevel = 3;
         public string LevelUpActionId = "";
-        public List<Rank> Ranks = new List<Rank> {
-            new Rank { Level = 1, Name = "Peach Fuzz", Color = "#8D6E63" },
-            new Rank { Level = 5, Name = "Buzz Cut", Color = "#43A047" },
-            new Rank { Level = 10, Name = "Thinning Out", Color = "#1E88E5", Discount = 5 },
-            new Rank { Level = 15, Name = "Combover", Color = "#8E24AA", Discount = 5 },
-            new Rank { Level = 20, Name = "Shiny Dome", Color = "#FB8C00", Discount = 10 },
-            new Rank { Level = 30, Name = "Cue Ball", Color = "#E53935", Discount = 15 },
-            new Rank { Level = 50, Name = "Grand Baldmaster", Color = "#FFC107", Discount = 20 },
-        };
+        // Levels stop here. Colors come in five equal bands below it (like loot rarity), and the top level is Mythic.
+        public int MaxLevel = 100;
+        // A rank's Discount is added to the ones before it: someone at level 50 gets the sum of every rank up to 50.
+        // RanksVersion: 2 = discounts add up (1.3.0). Missing in older settings.json, which are upgraded on load.
+        public int? RanksVersion;
+        public List<Rank> Ranks = DefaultRanks();
 
         // Viewers giving each other coins. XP never moves, so levels can't be bought.
         public bool GiftEnabled = true;
@@ -138,11 +153,31 @@ public class CPHInline
         };
     }
 
+    public static List<Rank> DefaultRanks()
+    {
+        string[] names = {
+            "Full Mop", "Bed Head", "Hat Hair", "First Grey",                  // Common
+            "Widow's Peak", "Receding Line", "Thinning Out", "Combover",       // Uncommon
+            "Sunroof", "Monk's Patch", "Horseshoe", "The Big Shave",           // Rare
+            "Peach Fuzz", "Shiny Dome", "Cue Ball", "Chrome Dome",             // Epic
+            "Glare Hazard", "Solar Panel", "Mirror Finish", "Bald Eagle",      // Legendary
+            "Grand Baldmaster",                                                // Mythic
+        };
+        var list = new List<Rank>();
+        for (int i = 0; i < names.Length; i++)
+            list.Add(new Rank { Level = i == 0 ? 1 : i * 5, Name = names[i], Discount = i == 0 ? 0 : i == names.Length - 1 ? 6 : 1 });
+        return list;
+    }
+
+    // Loot-rarity bands. Index 5 (Mythic) is only the top level; its color is the fallback for a rainbow.
+    public static readonly string[] RarityNames = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" };
+    public static readonly string[] RarityColors = { "#ECEFF1", "#43A047", "#1E88E5", "#8E24AA", "#FB8C00", "#E040FB" };
+
     public class Rank
     {
         public int Level = 1;
         public string Name = "";
-        public string Color = "#888888";
+        public string Color = "";        // unused since 1.3.0: the color comes from the level's rarity
         public int Discount;            // percent off in the shop
         public string ActionId = "";    // Streamer.bot action to run when someone reaches it
     }
@@ -172,7 +207,16 @@ public class CPHInline
         public Dictionary<string, long> Opened = new Dictionary<string, long>();
     }
 
-    private class LevelUp { public Viewer V; public int From; }
+    private class LevelUp { public Viewer V; public int From; public int FromShine; }
+
+    // One viewer's result in a finished season, kept forever.
+    public class SeasonResult
+    {
+        public int Season;
+        public int Level;
+        public long Xp;
+        public int Place;
+    }
 
     public class Viewer
     {
@@ -183,7 +227,9 @@ public class CPHInline
         public string Name;
         public string Avatar;
         public DateTime AvatarCheckedUtc;
-        public long Xp;
+        public long Xp;             // lifetime: all XP ever earned (shine + all-time leaderboard)
+        public long SeasonXp;       // this season: season level + season leaderboard
+        public List<SeasonResult> Seasons = new List<SeasonResult>();
         public long Coins;
         public long Messages;
         public long WatchSeconds;
@@ -216,11 +262,13 @@ public class CPHInline
         public DateTime LastOnlineUtc;
         public DateTime LastOfflineUtc;
         public string SessionId;
+        public int Season;
+        public DateTime SeasonStartUtc;
     }
 
     public class StoreFile
     {
-        public int Version = 1;
+        public int Version = 2;     // 2: seasons (1.3.0)
         public EngineState State = new EngineState();
         public Dictionary<string, Viewer> Viewers = new Dictionary<string, Viewer>();
     }
@@ -534,14 +582,16 @@ public class CPHInline
         }
         else if (Is(cmd, settings.CmdLeaderboard))
         {
-            if (OnCooldown("leaderboard", settings.LeaderboardCooldownSeconds)) return;
-            var top = Ranked().Take(Math.Max(1, settings.LeaderboardChatSize)).ToList();
-            if (top.Count == 0) { Reply("Nobody has earned " + settings.CurrencyName + " yet!", msgId); return; }
-            var sb = new StringBuilder(settings.CurrencyName + " leaderboard: ");
+            // "!leaderboard all" for the all-time one
+            bool allTime = parts.Length > 1 && Words("all alltime all-time lifetime shine").Contains(parts[1].ToLowerInvariant());
+            if (OnCooldown("leaderboard" + (allTime ? ":all" : ""), settings.LeaderboardCooldownSeconds)) return;
+            var top = Ranked(allTime).Take(Math.Max(1, settings.LeaderboardChatSize)).ToList();
+            if (top.Count == 0) { Reply(allTime ? "Nobody has earned " + settings.CurrencyName + " yet!" : "Nobody has earned XP this season yet!", msgId); return; }
+            var sb = new StringBuilder(allTime ? "All-time leaderboard: " : "Season " + store.State.Season + " leaderboard: ");
             for (int i = 0; i < top.Count; i++)
             {
                 if (i > 0) sb.Append(" | ");
-                sb.Append(i + 1).Append(". ").Append(top[i].Name).Append(" (Lv ").Append(LevelFor(top[i].Xp)).Append(", ").Append(Fmt(top[i].Xp)).Append(" XP)");
+                sb.Append(i + 1).Append(". ").Append(top[i].Name).Append(allTime ? " (Shine " + ShineOf(top[i]) : " (Lv " + LevelOf(top[i])).Append(", ").Append(Fmt(allTime ? top[i].Xp : top[i].SeasonXp)).Append(" XP)");
             }
             Reply(sb.ToString(), msgId);
         }
@@ -583,21 +633,27 @@ public class CPHInline
 
     private string StatsText(Viewer v)
     {
-        int level = LevelFor(v.Xp);
+        int level = LevelOf(v);
         var ranked = Ranked().ToList();
         int place = ranked.IndexOf(v);
         var parts = new List<string> {
             Fmt(v.Coins) + " " + settings.CurrencyName,
-            ("Level " + level + " " + RankFor(level).Name).Trim() + " (" + Fmt(v.Xp) + " XP, " + Fmt(XpToNext(v.Xp)) + " to level " + (level + 1) + ")",
+            ("Level " + level + " " + RankFor(level).Name).Trim() + " [" + RarityNames[RarityFor(level)] + "] (" + Fmt(v.SeasonXp) + " XP"
+                + (level >= settings.MaxLevel ? ", max level!)" : ", " + Fmt(XpToNext(v.SeasonXp)) + " to level " + (level + 1) + ")"),
         };
-        if (place >= 0) parts.Add("#" + (place + 1) + " of " + Fmt(ranked.Count));
+        if (place >= 0) parts.Add("#" + (place + 1) + " of " + Fmt(ranked.Count) + " in season " + store.State.Season);
+        parts.Add("Shine level " + ShineOf(v) + " (" + Fmt(v.Xp) + " XP all-time)");
         if (v.WatchSeconds >= 60) parts.Add("Watched " + (v.WatchSeconds >= 3600 ? Fmt(v.WatchSeconds / 3600) + "h " : "") + v.WatchSeconds / 60 % 60 + "m");
         if (v.Messages > 0) parts.Add(Fmt(v.Messages) + (v.Messages == 1 ? " message" : " messages"));
 
         // One more, different each time.
-        var fun = new List<string> { "Dome shine: " + Math.Min(100, level * 2) + "%" };
-        if (place > 0) fun.Add(Fmt(ranked[place - 1].Xp - v.Xp + 1) + " XP to pass " + ranked[place - 1].Name);
-        if (place == 0 && ranked.Count > 1 && v.Xp > ranked[1].Xp) fun.Add("Baldest of them all, " + Fmt(v.Xp - ranked[1].Xp) + " XP ahead of " + ranked[1].Name);
+        var fun = new List<string> { "Dome polish: " + Math.Min(100, level * 2) + "%" };
+        if (place > 0) fun.Add(Fmt(ranked[place - 1].SeasonXp - v.SeasonXp + 1) + " XP to pass " + ranked[place - 1].Name);
+        if (place == 0 && ranked.Count > 1 && v.SeasonXp > ranked[1].SeasonXp) fun.Add("Baldest of them all, " + Fmt(v.SeasonXp - ranked[1].SeasonXp) + " XP ahead of " + ranked[1].Name);
+        var best = v.Seasons.OrderByDescending(x => x.Level).ThenBy(x => x.Place).FirstOrDefault();
+        if (best != null) fun.Add("Best season: season " + best.Season + ", level " + best.Level + " (#" + best.Place + ")");
+        if (v.Seasons.Count(x => x.Level >= settings.MaxLevel) > 0) fun.Add("Reached level " + settings.MaxLevel + " in " + v.Seasons.Count(x => x.Level >= settings.MaxLevel) + " season(s)");
+        fun.Add(Fmt(ShineToNext(v.Xp)) + " XP to Shine level " + (ShineOf(v) + 1));
         Rank next = settings.Ranks.FirstOrDefault(x => x.Level > level);
         if (next != null) fun.Add("Next rank: " + next.Name + " at level " + next.Level);
         if (v.Given > 0) fun.Add("Gave " + Fmt(v.Given) + " to other viewers");
@@ -676,9 +732,9 @@ public class CPHInline
         return item;
     }
 
-    private long PriceFor(ShopItem item, int level)
+    private long PriceFor(ShopItem item, int off)
     {
-        return (long)Math.Ceiling(item.Price * (100 - RankFor(level).Discount) / 100.0);
+        return (long)Math.Ceiling(item.Price * (100 - off) / 100.0);
     }
 
     private void Buy(ShopItem item, string userId, string login, string name, string input, bool isMod, string msgId)
@@ -691,8 +747,8 @@ public class CPHInline
             return;
         }
         Viewer v = free ? null : GetViewer(userId, login, name);
-        int level = v == null ? 0 : LevelFor(v.Xp);
-        long price = v == null ? 0 : PriceFor(item, level);
+        int level = v == null ? 0 : LevelOf(v);
+        long price = v == null ? 0 : PriceFor(item, DiscountOf(v));
         if (v != null && level < item.MinLevel)
         {
             if (!OnCooldown("no:" + userId, 5)) Reply("@" + name + " " + item.Name + " unlocks at level " + item.MinLevel + ". You're level " + level + ".", msgId);
@@ -763,9 +819,10 @@ public class CPHInline
     {
         if (OnCooldown("shop:" + userId, 5)) return;
         Viewer v = FindViewer(login);
-        int level = v == null ? 1 : LevelFor(v.Xp);
+        int level = v == null ? 1 : LevelOf(v);
+        int off = v == null ? 0 : DiscountOf(v);
         var open = settings.Shop.Where(i => i.Enabled && i.MinLevel <= level).OrderBy(i => i.Price).ThenBy(i => i.Word)
-            .Select(i => (i.Direct ? "!" + i.Word : Main(settings.CmdBuy) + " " + i.Word) + " " + Fmt(PriceFor(i, level))).ToList();
+            .Select(i => (i.Direct ? "!" + i.Word : Main(settings.CmdBuy) + " " + i.Word) + " " + Fmt(PriceFor(i, off))).ToList();
         ShopItem next = settings.Shop.Where(i => i.Enabled && i.MinLevel > level).OrderBy(i => i.MinLevel).FirstOrDefault();
         if (open.Count == 0 && next == null) { Reply("The shop is empty right now. Save up!", msgId); return; }
 
@@ -778,7 +835,6 @@ public class CPHInline
         int page = 1;
         if (parts.Length > 1) int.TryParse(parts[1], out page);
         page = Math.Max(1, Math.Min(Math.Max(1, pages.Count), page));
-        int off = RankFor(level).Discount;
         string text = "Level " + level + " shop" + (pages.Count > 1 ? " (" + page + "/" + pages.Count + ")" : "") + (off > 0 ? ", " + off + "% off" : "") + ": ";
         text += pages.Count > 0 ? pages[page - 1] : "nothing yet";
         if (page < pages.Count) text += " | more: " + Main(settings.CmdShop) + " " + (page + 1);
@@ -978,6 +1034,95 @@ public class CPHInline
         return settings.Ranks.Where(x => x.Level <= level).OrderByDescending(x => x.Level).FirstOrDefault() ?? NoRank;
     }
 
+    // Every rank reached adds its discount. Capped so the shop never gives things away.
+    public const int MaxDiscount = 90;
+    private int DiscountFor(int level)
+    {
+        return Math.Min(MaxDiscount, settings.Ranks.Where(x => x.Level <= level).Sum(x => x.Discount));
+    }
+
+    private int LevelOf(Viewer v) { return LevelFor(v.SeasonXp); }
+    private int ShineOf(Viewer v) { return ShineFor(v.Xp); }
+
+    // Shine P takes ShineFirstXp * P + ShineGrowthXp * P(P-1)/2 lifetime XP (defaults: P1 = 500,
+    // P10 = 6,125, P25 = 20,000). Same formula as shineXp() in the dock (shop.js).
+    private long ShineXpFor(int p) { return (long)settings.ShineFirstXp * p + (long)settings.ShineGrowthXp * p * (p - 1) / 2; }
+    private int ShineFor(long xp)
+    {
+        int p = 0;
+        while (ShineXpFor(p + 1) <= xp) p++;
+        return p;
+    }
+    private long ShineToNext(long xp) { return ShineXpFor(ShineFor(xp) + 1) - xp; }
+    private int ShineDiscount(int shine) { return Math.Min(settings.ShineDiscountMax, shine / settings.ShineDiscountEvery); }
+
+    // Season rank discounts plus the shine one, capped.
+    private int DiscountOf(Viewer v)
+    {
+        return Math.Min(MaxDiscount, DiscountFor(LevelOf(v)) + ShineDiscount(ShineOf(v)));
+    }
+
+    // 0 Common ... 4 Legendary in equal bands below the top level, 5 Mythic at the top level.
+    private int RarityFor(int level)
+    {
+        int max = settings.MaxLevel;
+        if (level >= max) return 5;
+        return Math.Max(0, Math.Min(4, (level * 5) / max));
+    }
+
+    // 1.2.0 ranks had their own colors and discounts that didn't add up. Untouched defaults become the
+    // new list; edited ranks are kept, with each discount turned into what that rank adds on top.
+    private static readonly string[] OldDefaultRanks = { "Peach Fuzz", "Buzz Cut", "Thinning Out", "Combover", "Shiny Dome", "Cue Ball", "Grand Baldmaster" };
+    private bool UpgradeRanks(RewardSettings s)
+    {
+        if (s.RanksVersion != null) return false;
+        var ranks = (s.Ranks ?? new List<Rank>()).Where(x => x != null).OrderBy(x => x.Level).ToList();
+        if (ranks.Select(x => x.Name).SequenceEqual(OldDefaultRanks)) s.Ranks = DefaultRanks();
+        else
+        {
+            int before = 0;
+            foreach (var x in ranks) { int total = x.Discount; x.Discount = Math.Max(0, total - before); before = Math.Max(before, total); }
+            s.Ranks = ranks;
+        }
+        s.RanksVersion = 2;
+        return true;
+    }
+
+    // Ends the current season: everyone's result is kept with them and in seasons\season-N.json, the top 3 are
+    // announced, and season XP goes back to 0. Coins, lifetime XP (shine) and stats stay.
+    private void StartSeason()
+    {
+        int season = store.State.Season;
+        var standings = Ranked().ToList();
+        var archive = new JArray();
+        for (int i = 0; i < standings.Count; i++)
+        {
+            var v = standings[i];
+            var r = new SeasonResult { Season = season, Level = LevelOf(v), Xp = v.SeasonXp, Place = i + 1 };
+            v.Seasons.RemoveAll(x => x.Season == season);
+            v.Seasons.Add(r);
+            archive.Add(new JObject { ["place"] = r.Place, ["key"] = v.Key, ["name"] = v.Name, ["level"] = r.Level, ["xp"] = r.Xp, ["rank"] = RankFor(r.Level).Name });
+        }
+        string dir = Path.Combine(dataDir, "seasons");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "season-" + season + ".json"), new JObject
+        {
+            ["season"] = season, ["started"] = store.State.SeasonStartUtc, ["ended"] = DateTime.UtcNow, ["standings"] = archive,
+        }.ToString(Formatting.Indented));
+        if (standings.Count > 0)
+            Say("Season " + season + " is over! " + string.Join(" | ", standings.Take(3).Select((v, i) => "#" + (i + 1) + " " + v.Name + " (Lv " + LevelOf(v) + ")"))
+                + ". Season " + (season + 1) + " starts now: everyone is back to level 1. Your " + settings.CurrencyName + " and Shine levels stay!");
+        foreach (var v in store.Viewers.Values) v.SeasonXp = 0;
+        store.State.Season = season + 1;
+        store.State.SeasonStartUtc = DateTime.UtcNow;
+        levelUps.Clear();
+        dirty = true;
+        boardDirty = true;
+        Log("season", "", 0, 0, "season " + season + " ended, " + standings.Count + " viewers ranked; season " + (season + 1) + " started");
+        Flush(true);
+        Broadcast("season", new JObject { ["season"] = store.State.Season, ["ended"] = season });
+    }
+
     // After the event itself is done, because running actions changes its details (user, userName...).
     private void FinishLevelUps()
     {
@@ -988,7 +1133,17 @@ public class CPHInline
         FillAvatars(list.Select(x => x.V).ToList(), 3);
         foreach (var up in list)
         {
-            int level = LevelFor(up.V.Xp);
+            int shine = ShineOf(up.V);
+            if (shine > up.FromShine)
+            {
+                var pe = ViewerObject(up.V);
+                pe["fromShine"] = up.FromShine;
+                Broadcast("shineUp", pe);
+                if (up.From >= LevelOf(up.V)) said.Add("@" + up.V.Name + " reached Shine level " + shine);
+                CPH.SetArgument("shine", shine);
+            }
+            int level = LevelOf(up.V);
+            if (level <= up.From) continue;
             Rank rank = RankFor(level);
             bool newRank = rank != RankFor(up.From);
             bool show = level >= settings.LevelUpMinLevel || newRank;
@@ -1000,7 +1155,7 @@ public class CPHInline
             if (show)
             {
                 var unlocked = settings.ShopEnabled ? settings.Shop.Where(i => i.Enabled && i.MinLevel > up.From && i.MinLevel <= level).Select(i => i.Name).ToList() : new List<string>();
-                said.Add("@" + up.V.Name + " is now level " + level + (newRank ? ", " + rank.Name : "")
+                said.Add("@" + up.V.Name + " is now level " + level + (newRank ? ", " + rank.Name : "") + (shine > up.FromShine ? " and Shine level " + shine : "")
                     + (unlocked.Count > 0 ? " (unlocked " + string.Join(", ", unlocked.Take(3)) + (unlocked.Count > 3 ? " and " + (unlocked.Count - 3) + " more" : "") + ")" : ""));
             }
             CPH.SetArgument("level", level);
@@ -1026,7 +1181,7 @@ public class CPHInline
             case "leaderboard":
                 {
                     int limit = (int)Math.Max(1, Math.Min(100, ArgLong("rsLimit", 10)));
-                    Broadcast("leaderboard", LeaderboardObject(limit), requestId);
+                    Broadcast("leaderboard", LeaderboardObject(limit, Arg("rsBoard") == "alltime"), requestId);
                     break;
                 }
             case "lookup":
@@ -1094,8 +1249,16 @@ public class CPHInline
             case "testAlert":
                 {
                     Rank r = settings.Ranks.Count > 1 ? settings.Ranks[settings.Ranks.Count / 2] : RankFor(1);
-                    Broadcast("levelUp", new JObject { ["key"] = "test", ["name"] = "BaldCoinTest", ["level"] = r.Level, ["rankName"] = r.Name, ["rankColor"] = r.Color, ["discount"] = r.Discount, ["newRank"] = true, ["show"] = true });
+                    Broadcast("levelUp", new JObject { ["key"] = "test", ["name"] = "BaldCoinTest", ["level"] = r.Level, ["rankName"] = r.Name, ["rankColor"] = RarityColors[RarityFor(r.Level)], ["rarity"] = RarityFor(r.Level), ["rarityName"] = RarityNames[RarityFor(r.Level)], ["discount"] = DiscountFor(r.Level), ["newRank"] = true, ["show"] = true });
                     Broadcast("tested", JToken.FromObject(true), requestId);
+                    break;
+                }
+            case "startSeason":
+                {
+                    // The dock sends the season it thinks is running, so a double click can't end two seasons.
+                    if (ArgLong("rsSeason") != store.State.Season) { Broadcast("error", JToken.FromObject("Season " + store.State.Season + " is running now. Refresh and try again."), requestId); break; }
+                    StartSeason();
+                    Broadcast("status", StatusObject(), requestId);
                     break;
                 }
             case "profile":
@@ -1132,9 +1295,17 @@ public class CPHInline
         s.IgnoredUsers = s.IgnoredUsers ?? new List<string>();
         s.OwnTakeOver = s.OwnTakeOver ?? new List<string>();
         s.OwnClashOk = s.OwnClashOk ?? new List<string>();
-        s.LevelXpStep = Math.Max(1, s.LevelXpStep);
+        s.MaxLevel = Math.Max(5, s.MaxLevel);
+        s.SeasonWeeks = Math.Max(1, s.SeasonWeeks);
+        s.ShineFirstXp = Math.Max(1, s.ShineFirstXp);
+        s.ShineGrowthXp = Math.Max(0, s.ShineGrowthXp);
+        s.ShineDiscountEvery = Math.Max(1, s.ShineDiscountEvery);
+        s.ShineDiscountMax = Math.Max(0, Math.Min(MaxDiscount, s.ShineDiscountMax));
+        s.MaxLevelXp = Math.Max(s.MaxLevel - 1, s.MaxLevelXp);
+        s.FirstLevelXp = (int)Math.Max(1, Math.Min(s.MaxLevelXp / (s.MaxLevel - 1), s.FirstLevelXp));
+        s.RanksVersion = s.RanksVersion ?? 2; // from the dock: it only ever shows upgraded ranks
         s.LevelUpActionId = s.LevelUpActionId ?? "";
-        foreach (var x in s.Ranks) { x.ActionId = x.ActionId ?? ""; x.Level = Math.Max(1, x.Level); x.Discount = Math.Max(0, Math.Min(100, x.Discount)); }
+        foreach (var x in s.Ranks) { x.ActionId = x.ActionId ?? ""; x.Color = ""; x.Level = Math.Max(1, Math.Min(s.MaxLevel, x.Level)); x.Discount = Math.Max(0, Math.Min(MaxDiscount, x.Discount)); }
 
         var own = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in typeof(RewardSettings).GetFields().Where(x => x.Name.StartsWith("Cmd")))
@@ -1169,26 +1340,29 @@ public class CPHInline
     private void Award(Viewer v, long amount, string reason, bool log = true)
     {
         if (amount <= 0) return;
-        int before = LevelFor(v.Xp);
+        int before = LevelOf(v);
+        int shineBefore = ShineOf(v);
         v.Xp += amount;
+        v.SeasonXp += amount;
         v.Coins += amount;
         v.LastSeenUtc = DateTime.UtcNow;
         dirty = true;
         boardDirty = true;
         if (log) Log("earn", v.Key, amount, amount, reason);
         else LogWatch(v, amount);
-        int after = LevelFor(v.Xp);
+        int after = LevelOf(v);
         var evt = ViewerObject(v);
         evt["amount"] = amount;
         evt["reason"] = reason;
         Broadcast("award", evt);
-        if (after > before && !levelUps.Any(x => x.V == v)) levelUps.Add(new LevelUp { V = v, From = before });
+        if ((after > before || ShineOf(v) > shineBefore) && !levelUps.Any(x => x.V == v)) levelUps.Add(new LevelUp { V = v, From = before, FromShine = shineBefore });
     }
 
     private void Adjust(Viewer v, long coins, long xp, string reason)
     {
         v.Coins = Math.Max(0, v.Coins + coins);
         v.Xp = Math.Max(0, v.Xp + xp);
+        v.SeasonXp = Math.Max(0, v.SeasonXp + xp);
         dirty = true;
         boardDirty = true;
         Log("adjust", v.Key, coins, xp, reason);
@@ -1297,23 +1471,36 @@ public class CPHInline
         return "Tier 1";
     }
 
-    // Level curve: reaching level L takes LevelXpStep/2 * L * (L-1) XP
-    // (with 70: L2 = 70, L5 = 700, L10 = 3,150, L20 = 13,300, L30 = 30,450).
-    private long XpFor(int level) { return settings.LevelXpStep * (long)level * (level - 1) / 2; }
+    // Level curve: level L costs FirstLevelXp + growth * (L - 2) more than level L-1, with growth chosen so
+    // that MaxLevel takes exactly MaxLevelXp. Defaults: L5 = 82, L20 = 441, L40 = 1,043, L60 = 1,787,
+    // L80 = 2,672, L100 = 3,700. Same formula as xpFor() in the dock's calculator (shop.js).
+    private long XpFor(int level)
+    {
+        int max = settings.MaxLevel;
+        if (level <= 1) return 0;
+        if (level >= max) return settings.MaxLevelXp;
+        long first = settings.FirstLevelXp;
+        double steps = (max - 1) * (max - 2) / 2.0;
+        double growth = Math.Max(0, (settings.MaxLevelXp - first * (max - 1)) / steps);
+        int n = level - 1;
+        return (long)Math.Round(first * n + growth * n * (n - 1) / 2.0);
+    }
 
     public int LevelFor(long xp)
     {
-        int level = Math.Max(1, (int)((1 + Math.Sqrt(1 + 8.0 * xp / settings.LevelXpStep)) / 2));
-        while (level > 1 && XpFor(level) > xp) level--;
-        while (XpFor(level + 1) <= xp) level++;
+        int level = 1;
+        while (level < settings.MaxLevel && XpFor(level + 1) <= xp) level++;
         return level;
     }
 
-    private long XpToNext(long xp) { return XpFor(LevelFor(xp) + 1) - xp; }
+    // 0 at the top level: XP still counts for the leaderboard, but there's no next level.
+    private long XpToNext(long xp) { int level = LevelFor(xp); return level >= settings.MaxLevel ? 0 : XpFor(level + 1) - xp; }
 
-    private IEnumerable<Viewer> Ranked()
+    // This season's standings, or all-time (lifetime XP).
+    private IEnumerable<Viewer> Ranked(bool allTime = false)
     {
-        return store.Viewers.Values.Where(v => v.Xp > 0).OrderByDescending(v => v.Xp).ThenBy(v => v.FirstSeenUtc);
+        if (allTime) return store.Viewers.Values.Where(v => v.Xp > 0).OrderByDescending(v => v.Xp).ThenBy(v => v.FirstSeenUtc);
+        return store.Viewers.Values.Where(v => v.SeasonXp > 0).OrderByDescending(v => v.SeasonXp).ThenBy(v => v.FirstSeenUtc);
     }
 
     private int RankOf(Viewer target)
@@ -1351,7 +1538,8 @@ public class CPHInline
 
     private JObject ViewerObject(Viewer v)
     {
-        int level = LevelFor(v.Xp);
+        int level = LevelOf(v);
+        int shine = ShineOf(v);
         Rank rank = RankFor(level);
         return new JObject
         {
@@ -1361,17 +1549,28 @@ public class CPHInline
             ["name"] = v.Name,
             ["avatar"] = v.Avatar,
             ["xp"] = v.Xp,
+            ["seasonXp"] = v.SeasonXp,
+            ["season"] = store.State.Season,
+            ["shine"] = shine,
+            ["shineXp"] = ShineXpFor(shine),
+            ["shineToNext"] = ShineToNext(v.Xp),
+            ["seasons"] = JArray.FromObject(v.Seasons),
             ["coins"] = v.Coins,
             ["level"] = level,
             ["rankName"] = rank.Name,
-            ["rankColor"] = rank.Color,
+            ["rankColor"] = RarityColors[RarityFor(level)],
             ["rankTier"] = settings.Ranks.Count(x => x.Level <= level),
-            ["discount"] = rank.Discount,
+            ["rarity"] = RarityFor(level),
+            ["rarityName"] = RarityNames[RarityFor(level)],
+            ["maxLevel"] = settings.MaxLevel,
+            ["discount"] = DiscountOf(v),
+            ["rankDiscount"] = DiscountFor(level),
+            ["shineDiscount"] = ShineDiscount(shine),
             ["levelXp"] = XpFor(level),
             ["given"] = v.Given,
             ["received"] = v.Received,
             ["spent"] = v.Spent,
-            ["xpToNext"] = XpToNext(v.Xp),
+            ["xpToNext"] = XpToNext(v.SeasonXp),
             ["messages"] = v.Messages,
             ["watchMinutes"] = v.WatchSeconds / 60,
             ["bits"] = v.Bits,
@@ -1383,9 +1582,9 @@ public class CPHInline
         };
     }
 
-    private JObject LeaderboardObject(int limit)
+    private JObject LeaderboardObject(int limit, bool allTime = false)
     {
-        var top = Ranked().Take(limit).ToList();
+        var top = Ranked(allTime).Take(limit).ToList();
         FillAvatars(top, 3);
         var arr = new JArray();
         for (int i = 0; i < top.Count; i++)
@@ -1394,7 +1593,7 @@ public class CPHInline
             o["rank"] = i + 1;
             arr.Add(o);
         }
-        return new JObject { ["currency"] = settings.CurrencyName, ["total"] = store.Viewers.Count, ["christmas"] = settings.ChristmasLook, ["entries"] = arr };
+        return new JObject { ["currency"] = settings.CurrencyName, ["total"] = store.Viewers.Count, ["christmas"] = settings.ChristmasLook, ["board"] = allTime ? "alltime" : "season", ["season"] = store.State.Season, ["entries"] = arr };
     }
 
     // Profile pictures via Streamer.bot's own Twitch connection, refreshed weekly.
@@ -1431,6 +1630,9 @@ public class CPHInline
             ["dataDir"] = dataDir,
             ["christmas"] = settings.ChristmasLook,
             ["presents"] = settings.PresentsEnabled,
+            ["season"] = store.State.Season,
+            ["seasonStart"] = store.State.SeasonStartUtc,
+            ["seasonWeeks"] = settings.SeasonWeeks,
         };
     }
 
@@ -1452,12 +1654,18 @@ public class CPHInline
         Directory.CreateDirectory(Path.Combine(dataDir, "backups"));
         Directory.CreateDirectory(Path.Combine(dataDir, "history"));
 
-        settings = new RewardSettings();
+        settings = new RewardSettings { RanksVersion = 2 };
         string sp = Path.Combine(dataDir, "settings.json");
         if (File.Exists(sp))
         {
-            try { settings = JsonConvert.DeserializeObject<RewardSettings>(File.ReadAllText(sp), JsonOpts) ?? new RewardSettings(); }
-            catch (Exception ex) { CPH.LogWarn("[StreamRewards] settings.json unreadable, using defaults: " + ex.Message); }
+            try { settings = JsonConvert.DeserializeObject<RewardSettings>(File.ReadAllText(sp), JsonOpts) ?? new RewardSettings { RanksVersion = 2 }; }
+            catch (Exception ex) { CPH.LogWarn("[StreamRewards] settings.json unreadable, using defaults: " + ex.Message); settings = new RewardSettings { RanksVersion = 2 }; }
+            if (UpgradeRanks(settings))
+            {
+                File.Copy(sp, sp + ".before-1.3.0", true);
+                File.WriteAllText(sp, JsonConvert.SerializeObject(settings, Formatting.Indented));
+                CPH.LogInfo("[StreamRewards] ranks upgraded to rarity colors and cumulative discounts (old settings kept as settings.json.before-1.3.0)");
+            }
         }
         else File.WriteAllText(sp, JsonConvert.SerializeObject(settings, Formatting.Indented));
         string bad = Tidy(settings);
@@ -1482,6 +1690,23 @@ public class CPHInline
         }
         if (store.State == null) store.State = new EngineState();
         if (store.Viewers == null) store.Viewers = new Dictionary<string, Viewer>();
+        foreach (var v in store.Viewers.Values) if (v.Seasons == null) v.Seasons = new List<SeasonResult>();
+        // 1.2.0 had no seasons: season 1 starts now, everyone at level 1. Their XP so far stays as lifetime XP.
+        if (store.Version < 2)
+        {
+            if (File.Exists(StorePath)) File.Copy(StorePath, StorePath + ".before-1.3.0", true);
+            foreach (var v in store.Viewers.Values) v.SeasonXp = 0;
+            store.Version = 2;
+            store.State.Season = 0;
+            dirty = true;
+            CPH.LogInfo("[StreamRewards] seasons added: season 1 starts now (old data kept as viewers.json.before-1.3.0)");
+        }
+        if (store.State.Season < 1)
+        {
+            store.State.Season = 1;
+            store.State.SeasonStartUtc = DateTime.UtcNow;
+            dirty = true;
+        }
         DailyBackup();
         CPH.LogInfo("[StreamRewards] engine " + EngineVersion + " loaded " + store.Viewers.Count + " viewers");
     }

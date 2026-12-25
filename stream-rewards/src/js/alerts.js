@@ -84,9 +84,12 @@
 
   function levelUp(v) {
     push(() => {
+      const r = ST.rarity(v.level, v.maxLevel);
       const perks = v.discount ? `${v.discount}% off in the shop` : "";
-      const small = v.newRank && v.rankName ? `New rank: ${v.rankName}${perks ? " · " + perks : ""}` : v.rankName || "Level up!";
-      person(v, v.rankColor || "#FFC107", at(v), `LEVEL ${v.level}!`, small, v.newRank ? 22 : 12);
+      const rank = v.rankName ? `${v.rankName} (${r.name})` : r.name;
+      const small = v.newRank ? `New rank: ${rank}${perks ? " · " + perks : ""}` : rank;
+      person(v, r.color, at(v), `LEVEL ${v.level}!`, small, v.newRank ? 22 : 12);
+      if (r.mythic) card.querySelector(".bar").classList.add("st-mythic");
     }, v.newRank ? 7000 : 5000);
   }
 
@@ -187,16 +190,16 @@
     else if (msg.type === "presentEnd") endPresent(d);
   }
 
-  // ---- design preview: alerts.html?demo=level | rank | gift | santa | present (add &christmas=1)
+  // ---- design preview: alerts.html?demo=level | rank | gift | santa | present (add &christmas=1, &level=N&rank=Name)
   const q = new URLSearchParams(location.search);
   if (q.has("demo")) {
     document.body.style.background = "linear-gradient(135deg, #2b3a55, #5a3d5c)";
     christmas = q.has("christmas");
-    const v = { name: "BaldEagle42", level: 7, rankName: "Buzz Cut", rankColor: "#43A047", amount: 850 };
+    const v = { name: "BaldEagle42", level: +(q.get("level") || 7), rankName: q.get("rank") || "Bed Head", amount: 850 };
     const o = { name: "TangentTim" };
     const demo = {
       level: () => levelUp(v),
-      rank: () => levelUp(Object.assign({}, v, { level: 20, newRank: true, rankName: "Shiny Dome", rankColor: "#FB8C00", discount: 10 })),
+      rank: () => levelUp(Object.assign({ level: 20, rankName: "Widow's Peak", discount: 4 }, v, q.has("level") ? {} : { level: 20, rankName: "Widow's Peak" }, { newRank: true })),
       gift: () => gift({ from: v, to: o, amount: 200, bonus: 50, festive: true }),
       santa: () => topSanta(v),
       present: () => {

@@ -81,18 +81,28 @@
     }
   }
 
-  // BaldCoin rank: a tag above the name, and a fancier picture frame for higher ranks.
+  // BaldCoin: rank tag and balance above the name, level under the picture, all in the level's
+  // loot-rarity color, and a fancier picture frame from Epic up (rainbow at the top level).
   function fillRank(rank) {
+    const ST = window.StreamTools;
     const el = $("rank");
-    el.hidden = !rank;
-    const tier = rank ? rank.tier || 1 : 0;
-    card.classList.toggle("ranked", tier >= 3);
-    card.classList.toggle("ranked-top", tier >= 5);
+    const level = $("level");
+    const coins = $("coins");
+    el.hidden = level.hidden = coins.hidden = !rank;
+    const r = rank ? ST.rarity(rank.level, rank.maxLevel) : { index: -1 };
+    card.classList.toggle("ranked", r.index >= 3);
+    card.classList.toggle("ranked-top", r.index >= 4);
+    card.classList.toggle("mythic", r.index >= 5);
     if (!rank) return;
-    const color = CH.isHexColor(rank.color) ? rank.color : "#8D6E63";
-    card.style.setProperty("--rank", color);
-    card.style.setProperty("--on-rank", CH.contrastText(color));
-    el.textContent = `LV ${rank.level} · ${rank.name}`;
+    card.style.setProperty("--rank", r.color);
+    card.style.setProperty("--on-rank", r.text);
+    el.textContent = rank.name;
+    ST.paintRarity(el, rank.level, rank.maxLevel);
+    level.textContent = `LV ${rank.level}`;
+    ST.paintRarity(level, rank.level, rank.maxLevel);
+    coins.hidden = typeof rank.coins !== "number";
+    coins.innerHTML = ST.coinSvg; // trusted static SVG
+    coins.append(Number(rank.coins || 0).toLocaleString("en-US"));
   }
 
   function fillChristmas(on) {
@@ -189,7 +199,7 @@
   // Design preview in a normal browser:
   //   overlay.html?demo=twitch   (or youtube / facebook / tiktok / kick)
   //   add &event=cheer (or sub / gift / donation) for a paid highlight
-  //   add &tier=1..7 for a BaldCoin rank, &christmas=1 for the Christmas look
+  //   add &level=1..100 for a BaldCoin rank (&coins=N for the balance), &christmas=1 for the Christmas look
   //   add &long=1 for a long message, &avatar=<image url> for a real picture
   const q = new URLSearchParams(location.search);
   if (q.has("demo")) {
@@ -199,7 +209,7 @@
       ? "Okay this is a really long message to check that the white box grows to fit everything. If someone writes a whole paragraph in chat it should wrap onto more lines and the font steps down a little so it still fits nicely on screen without covering the whole game."
       : "N2CY [Indominus Rex, Alpha]";
     const sample = CH.sampleMessages[q.get("event")];
-    const extras = { christmas: q.has("christmas"), rank: q.has("tier") ? { level: 20, name: "Shiny Dome", color: "#FB8C00", tier: +q.get("tier") } : null };
+    const extras = { christmas: q.has("christmas"), rank: q.has("level") ? { level: +q.get("level"), name: q.get("rank") || "Shiny Dome", coins: q.has("coins") ? +q.get("coins") : 12480 } : null };
     if (sample) show(Object.assign({ id: "demo", avatar: q.get("avatar") || null }, sample, extras));
     else show({
       ...extras,

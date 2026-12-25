@@ -29,6 +29,7 @@
         position: q.get("position") || lb.position || "top-right",
         scale: num(q.get("scale"), lb.scale || 1),
         show: (q.get("show") || lb.show || "xp") === "coins" ? "coins" : "xp",
+        board: (q.get("board") || lb.board || "season") === "alltime" ? "alltime" : "season",
       },
       // Level-ups, gifts, Top Santa and presents (alerts.html)
       alerts: {

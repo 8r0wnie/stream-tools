@@ -44,6 +44,10 @@
   <main>
     <!-- Leaderboard -->
     <section id="tab-board" class="tab active">
+      <div class="seg" id="board-mode">
+        <button type="button" data-board="season" class="on">This season</button>
+        <button type="button" data-board="alltime">All-time</button>
+      </div>
       <ol id="board" class="board"><li class="muted">Waiting for Streamer.bot…</li></ol>
       <h3>Recent activity</h3>
       <ul id="activity" class="activity"><li class="muted">Nothing yet this session.</li></ul>
@@ -107,15 +111,35 @@
       <form id="levels" class="settings">
         <fieldset>
           <legend>How fast levels come</legend>
-          <label>Extra XP per level <input id="xp-step" data-key="LevelXpStep" type="number" min="1"></label>
-          <label>A regular earns about (XP per stream) <input id="xp-stream" type="number" min="1" value="350"></label>
-          <table class="curve"><tbody id="curve"></tbody></table>
+          <p class="muted small">Plan it from a regular viewer: how long a stream is, how many messages they send, and after how many streams they should reach level 100. Uses the earn rates from Settings, without cheers, subs or other bonuses.</p>
+          <label>Stream length (hours) <input id="plan-hours" data-key="PlanStreamHours" type="number" min="0.5" step="0.5"></label>
+          <label>Messages a regular sends per stream <input id="plan-msgs" data-key="PlanMessages" type="number" min="0"></label>
+          <label>Streams to reach level 100 <input id="plan-streams" data-key="PlanStreams" type="number" min="1"></label>
+          <label>XP for level 2 <input id="xp-first" data-key="FirstLevelXp" type="number" min="1"></label>
+          <p id="curve-sum" class="small"></p>
+          <table class="curve"><thead><tr><th>Streams</th><th>Watches only</th><th>Regular</th></tr></thead><tbody id="curve"></tbody></table>
         </fieldset>
         <fieldset>
           <legend>Ranks</legend>
-          <p class="muted small">From level, color, name, shop discount %, and an action to run when someone gets there. Ranks show in !stats and on Chat Highlight cards.</p>
+          <p class="muted small">From level, name, extra shop discount %, and an action to run when someone gets there. Discounts add up rank by rank (up to 90%). Colors follow the level like loot rarity: Common, Uncommon, Rare, Epic and Legendary in equal steps, Mythic (rainbow) at level 100, the cap. Ranks show in !stats and on Chat Highlight cards.</p>
           <div id="ranks"></div>
           <button id="rank-add" type="button">Add rank</button>
+        </fieldset>
+        <fieldset>
+          <legend>Seasons</legend>
+          <p id="season-now" class="small"></p>
+          <p class="muted small">Levels and ranks are for the current season. Starting a new season saves everyone's result (level and place), posts the top 3 in chat and puts everyone back to level 1. Coins, lifetime XP, Shine and stats are kept.</p>
+          <label>Season length (weeks) <input id="season-weeks" data-key="SeasonWeeks" type="number" min="1"></label>
+          <button id="season-start" type="button" class="danger">Start next season</button>
+        </fieldset>
+        <fieldset>
+          <legend>Shine levels (never reset)</legend>
+          <p class="muted small">Every XP ever earned makes a viewer's dome shinier: Shine levels keep going up forever, across seasons. Each one costs a little more than the one before, and they add a small shop discount that carries over between seasons.</p>
+          <label>XP for Shine level 1 <input id="pg-first" data-key="ShineFirstXp" type="number" min="1"></label>
+          <label>Each Shine level costs this much more <input id="pg-growth" data-key="ShineGrowthXp" type="number" min="0"></label>
+          <label>+1% shop discount every (Shine levels) <input id="pg-every" data-key="ShineDiscountEvery" type="number" min="1"></label>
+          <label>Shine discount up to (%) <input id="pg-max" data-key="ShineDiscountMax" type="number" min="0" max="90"></label>
+          <p id="pg-sum" class="small"></p>
         </fieldset>
         <fieldset>
           <legend>Level-ups</legend>
@@ -252,6 +276,7 @@
   <script src="js/shared/obs-ws.js"></script>
   <script src="js/shared/sb-ws.js"></script>
   <script src="js/shared/updates.js"></script>
+  <script src="js/shared/rarity.js"></script>
   <script src="js/dock.js"></script>
   <script src="js/shop.js"></script>
 </body>

@@ -349,7 +349,7 @@
       const p = await rewards.call("profile", { rsUserId: msg.platform === "twitch" ? msg.userId || "" : "" }, "profile", 1500);
       msg.christmas = msg.christmas || p.christmas;
       const v = p.viewer;
-      if (v && v.rankName) msg.rank = { level: v.level, name: v.rankName, color: v.rankColor, tier: v.rankTier };
+      if (v && v.rankName) msg.rank = { level: v.level, maxLevel: v.maxLevel, name: v.rankName, coins: v.coins };
     } catch (_) {
       rewardsRetry = Date.now() + 60000; // not answering: don't slow down every click
     }
@@ -395,7 +395,7 @@
     const kind = samples[nextSample++ % samples.length];
     const msg = Object.assign({ id: "test-" + Date.now(), avatar: null }, CH.sampleMessages[kind]);
     await decorate(msg);
-    if (rewards && rewards.ready && kind === "chat") msg.rank = { level: 20, name: "Shiny Dome", color: "#FB8C00", tier: 5 };
+    if (rewards && rewards.ready && kind === "chat") msg.rank = { level: 65, name: "Shiny Dome", coins: 12480 };
     toast(`Test: ${kind}. Press again for ${samples[nextSample % samples.length]}.`);
     obs.broadcast({ action: "show", message: msg });
     setActive(msg.id);

@@ -57,8 +57,25 @@ build.ps1                    builds dist/
   and `history\*.jsonl` (every change, for undo/audit).
 - **Earning:** only while live (Twitch online event, or OBS is streaming).
   Chat pays 5, then 4/3/2/1 for each further message less than 30 seconds after the previous one.
-- **Levels:** reaching level L takes `LevelXpStep / 2 * L * (L - 1)` XP (70 by default: level 10 = 3,150). Ranks add a name,
-  color, shop discount and an optional Streamer.bot action. Chat Highlight asks the engine for a viewer's rank (`profile`).
+- **Levels:** stop at `MaxLevel` (100), which takes `MaxLevelXp` in all (3,700). Level 2 costs `FirstLevelXp` (20) and each level
+  after costs the same bit more than the one before. The dock's Levels tab works `MaxLevelXp` out from a plan: stream length,
+  messages a regular sends, and streams to reach 100 (2 h, 30, 9), using the earn rates without bonuses (~415 XP a stream).
+  21 ranks, a new name every 5 levels (Full Mop to Grand Baldmaster). Each rank adds its own shop discount, and they add up
+  (1% per rank, 6% at 100: 25% in all, capped at 90%), plus an optional Streamer.bot action.
+- **Seasons:** levels, ranks and rank discounts are per season, from `SeasonXp`. The dock's Levels tab starts the next season
+  (two clicks): everyone's level and place are kept in their `Seasons` list and in `seasons\season-N.json`, the top 3 go to chat,
+  and season XP goes back to 0. Coins, lifetime `Xp`, Shine levels and stats stay. Upgrading from 1.2.0 starts season 1 with everyone
+  at level 1; their earlier XP stays as lifetime XP (old file kept as `viewers.json.before-1.3.0`).
+- **Shine levels:** the persistent level (like Diablo's paragon), from lifetime XP, never reset. Shine level S takes
+  `ShineFirstXp * S + ShineGrowthXp * S(S-1)/2` (500 and 25: Shine 10 = 6,125, Shine 25 = 20,000). +1% shop discount every `ShineDiscountEvery` (10) Shine levels, up to `ShineDiscountMax` (10%),
+  on top of the season rank's. Shown in `!stats`, the dock and the all-time leaderboard (`!leaderboard all`, overlay `?board=alltime`).
+- **Rarity colors:** like loot in games, by level: Common (white) 1-19, Uncommon (green) 20-39, Rare (blue) 40-59, Epic (purple)
+  60-79, Legendary (orange) 80-99, Mythic (rainbow) at 100. One table in `shared/js/rarity.js`, mirrored by `RarityNames` /
+  `RarityColors` in the engine. Used by Chat Highlight cards, level-up alerts, the leaderboard and the dock.
+- **Chat Highlight cards:** Chat Highlight asks the engine for the viewer's profile (`profile`) and shows the rank tag and
+  BaldCoin balance above the name, the level under the picture, and a frame from Epic up (Twitch viewers only).
+- **Upgrading from 1.2.0:** the engine converts the old 7 ranks once (`RanksVersion`). Untouched defaults become the 21 new
+  ranks; edited ranks are kept, with discounts turned into per-rank steps. The old file is kept as `settings.json.before-1.3.0`.
 - **Chat:** `!baldcoin` / `!bald` / `!stats` reply with balance, level, rank, watch time and a random fun stat. The bot also posts
   gifts, purchases, level-ups, presents, and BaldCoin earned from cheers and subs (Settings > Chat bot). Everything goes out through
   Streamer.bot's bot account, or the broadcaster's if there isn't one.
