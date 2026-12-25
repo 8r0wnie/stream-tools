@@ -75,7 +75,7 @@ public class CPHInline
         public string CmdBuy = "!buy";
         public string CmdOpen = "!open";
         public string CmdNice = "!naughtyornice";
-        public string CmdHelp = "!commands !command";
+        public string CmdHelp = "!help !cmds";
         // !commands lists BaldCoin's commands, then (if on) this PC's Streamer.bot commands that everyone can use,
         // then the ones subs can use. Mod-only commands and commands for named people are never listed.
         public bool HelpListOthers = true;
