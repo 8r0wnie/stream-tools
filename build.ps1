@@ -11,7 +11,7 @@ if (Test-Path (Join-Path $root 'dist')) { Remove-Item (Join-Path $root 'dist') -
 New-Item -ItemType Directory -Force $files | Out-Null
 
 # Components: src + shared scripts
-foreach ($c in 'chat-highlight', 'stream-rewards') {
+foreach ($c in 'chat-highlight', 'stream-rewards', 'discord') {
   $dest = Join-Path $files "app\$c"
   Copy-Item (Join-Path $root "$c\src") $dest -Recurse
   New-Item -ItemType Directory -Force (Join-Path $dest 'js\shared') | Out-Null
@@ -19,6 +19,7 @@ foreach ($c in 'chat-highlight', 'stream-rewards') {
 }
 New-Item -ItemType Directory -Force (Join-Path $files 'engine') | Out-Null
 Copy-Item (Join-Path $root 'stream-rewards\streamerbot\RewardsEngine.cs') (Join-Path $files 'engine')
+Copy-Item (Join-Path $root 'discord\streamerbot\DiscordEngine.cs') (Join-Path $files 'engine')
 Copy-Item (Join-Path $root 'installer\setup.ps1') $files
 Copy-Item (Join-Path $root 'installer\lib') (Join-Path $files 'lib') -Recurse
 Copy-Item (Join-Path $root 'version.json') $files

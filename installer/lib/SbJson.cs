@@ -18,6 +18,15 @@ public static class StreamToolsSbJson
     public const string GroupName = "Stream Rewards";
     public const string QueueName = "Stream Rewards";
 
+    // The Discord engine: no triggers (the dock and overlays call it). Its queue is blocking so two calls
+    // arriving while Streamer.bot first compiles it can't create two copies; Execute returns at once anyway.
+    public const string DiscordActionId = "b41dc0de-ba1d-4c01-8000-5e7a3e1d0011";
+    public const string DiscordQueueId = "b41dc0de-ba1d-4c01-8000-5e7a3e1d0012";
+    public const string DiscordSubActionId = "b41dc0de-ba1d-4c01-8000-5e7a3e1d0013";
+    public const string DiscordActionName = "Stream Tools Discord";
+    public const string DiscordGroupName = "Stream Tools";
+    public const string DiscordQueueName = "Stream Tools Discord";
+
     static JObject Read(string path)
     {
         var set = new JsonSerializerSettings();
@@ -69,27 +78,6 @@ public static class StreamToolsSbJson
     // Adds or replaces the engine action. A switched-off action stays off unless forceEnable. Returns "added|updated;rewards=N".
     public static string InstallAction(string actionsPath, string rewardsPath, string engineCode, string[] references, bool forceEnable)
     {
-        JObject doc = Read(actionsPath);
-
-        JArray queues = doc["queues"] as JArray;
-        if (queues == null) { queues = new JArray(); doc["queues"] = queues; }
-        if (!queues.Any(q => (string)q["id"] == QueueId))
-            queues.Add(new JObject(new JProperty("id", QueueId), new JProperty("blocking", true), new JProperty("name", QueueName)));
-
-        JArray groups = doc["groups"] as JArray;
-        if (groups == null) { groups = new JArray(); doc["groups"] = groups; }
-        if (!groups.Any(g => (string)g == GroupName)) groups.Add(GroupName);
-
-        JArray actions = doc["actions"] as JArray;
-        if (actions == null) { actions = new JArray(); doc["actions"] = actions; }
-        JToken existing = actions.FirstOrDefault(a => (string)a["id"] == ActionId);
-        bool enabled = true;
-        if (existing != null)
-        {
-            enabled = forceEnable || existing["enabled"] == null || (bool)existing["enabled"];
-            existing.Remove();
-        }
-
         var triggers = new JArray();
         triggers.Add(Trigger(133, "chat", null));
         triggers.Add(Trigger(102, "cheer", new JObject(new JProperty("min", -1), new JProperty("max", -1))));
@@ -119,8 +107,47 @@ public static class StreamToolsSbJson
             }
         }
 
+        return InstallEngine(actionsPath, ActionId, QueueId, SubActionId, ActionName, GroupName, QueueName, true, triggers, engineCode, references, forceEnable)
+            + ";rewards=" + rewards;
+    }
+
+    // Adds or replaces the Discord engine action. Returns "added" or "updated".
+    public static string InstallDiscordAction(string actionsPath, string engineCode, string[] references, bool forceEnable)
+    {
+        return InstallEngine(actionsPath, DiscordActionId, DiscordQueueId, DiscordSubActionId, DiscordActionName, DiscordGroupName,
+            DiscordQueueName, true, new JArray(), engineCode, references, forceEnable);
+    }
+
+    // One C# action with its own queue and group. A switched-off action stays off unless forceEnable.
+    static string InstallEngine(string actionsPath, string actionId, string queueId, string subActionId, string actionName,
+        string groupName, string queueName, bool blocking, JArray triggers, string engineCode, string[] references, bool forceEnable)
+    {
+        JObject doc = Read(actionsPath);
+
+        JArray queues = doc["queues"] as JArray;
+        if (queues == null) { queues = new JArray(); doc["queues"] = queues; }
+        JToken queue = queues.FirstOrDefault(q => (string)q["id"] == queueId);
+        if (queue == null)
+            queues.Add(new JObject(new JProperty("id", queueId), new JProperty("blocking", blocking), new JProperty("name", queueName)));
+        else if (queue["blocking"] == null || queue["blocking"].Type != JTokenType.Boolean || (bool)queue["blocking"] != blocking)
+            queue["blocking"] = blocking;
+
+        JArray groups = doc["groups"] as JArray;
+        if (groups == null) { groups = new JArray(); doc["groups"] = groups; }
+        if (!groups.Any(g => (string)g == groupName)) groups.Add(groupName);
+
+        JArray actions = doc["actions"] as JArray;
+        if (actions == null) { actions = new JArray(); doc["actions"] = actions; }
+        JToken existing = actions.FirstOrDefault(a => (string)a["id"] == actionId);
+        bool enabled = true;
+        if (existing != null)
+        {
+            enabled = forceEnable || existing["enabled"] == null || (bool)existing["enabled"];
+            existing.Remove();
+        }
+
         var sub = new JObject();
-        sub["name"] = ActionName;
+        sub["name"] = actionName;
         sub["description"] = "Installed by Stream Tools setup. Edit the source in the Stream Tools repo, not here.";
         sub["references"] = new JArray(references);
         sub["byteCode"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(engineCode));
@@ -128,7 +155,7 @@ public static class StreamToolsSbJson
         sub["delayStart"] = false;
         sub["saveResultToVariable"] = false;
         sub["saveToVariable"] = "";
-        sub["id"] = SubActionId;
+        sub["id"] = subActionId;
         sub["weight"] = 0.0m;
         sub["type"] = 99999;
         sub["parentId"] = null;
@@ -136,13 +163,13 @@ public static class StreamToolsSbJson
         sub["index"] = 0;
 
         var action = new JObject();
-        action["id"] = ActionId;
-        action["queue"] = QueueId;
+        action["id"] = actionId;
+        action["queue"] = queueId;
         action["enabled"] = enabled;
         action["excludeFromHistory"] = true;
         action["excludeFromPending"] = true;
-        action["name"] = ActionName;
-        action["group"] = GroupName;
+        action["name"] = actionName;
+        action["group"] = groupName;
         action["alwaysRun"] = false;
         action["randomAction"] = false;
         action["concurrent"] = false;
@@ -152,23 +179,33 @@ public static class StreamToolsSbJson
         actions.Add(action);
 
         Write(actionsPath, doc);
-        return (existing != null ? "updated" : "added") + ";rewards=" + rewards;
+        return existing != null ? "updated" : "added";
     }
 
     public static bool UninstallAction(string actionsPath)
+    {
+        return UninstallEngine(actionsPath, ActionId, QueueId, GroupName);
+    }
+
+    public static bool UninstallDiscordAction(string actionsPath)
+    {
+        return UninstallEngine(actionsPath, DiscordActionId, DiscordQueueId, DiscordGroupName);
+    }
+
+    static bool UninstallEngine(string actionsPath, string actionId, string queueId, string groupName)
     {
         JObject doc = Read(actionsPath);
         bool changed = false;
         JArray actions = doc["actions"] as JArray;
         if (actions != null)
-            foreach (JToken a in actions.Where(x => (string)x["id"] == ActionId).ToList()) { a.Remove(); changed = true; }
+            foreach (JToken a in actions.Where(x => (string)x["id"] == actionId).ToList()) { a.Remove(); changed = true; }
         JArray queues = doc["queues"] as JArray;
         if (queues != null)
-            foreach (JToken q in queues.Where(x => (string)x["id"] == QueueId).ToList()) { q.Remove(); changed = true; }
+            foreach (JToken q in queues.Where(x => (string)x["id"] == queueId).ToList()) { q.Remove(); changed = true; }
         JArray groups = doc["groups"] as JArray;
-        bool groupUsed = actions != null && actions.Any(x => (string)x["group"] == GroupName);
+        bool groupUsed = actions != null && actions.Any(x => (string)x["group"] == groupName);
         if (groups != null && !groupUsed)
-            foreach (JToken g in groups.Where(x => (string)x == GroupName).ToList()) { g.Remove(); changed = true; }
+            foreach (JToken g in groups.Where(x => (string)x == groupName).ToList()) { g.Remove(); changed = true; }
         if (changed) Write(actionsPath, doc);
         return changed;
     }

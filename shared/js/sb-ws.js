@@ -6,7 +6,7 @@
   const ST = (window.StreamTools = window.StreamTools || {});
 
   class StreamerbotClient {
-    // opts: host, port, password, actionId, eventSource, onStatus(state, detail), onEvent(msg)
+    // opts: host, port, password, actionId, eventSource, engineName, onStatus(state, detail), onEvent(msg)
     //   events: { Source: ["Type", ...] } other Streamer.bot events to receive, via onRawEvent(source, type, data)
     constructor(opts) {
       this.opts = opts || {};
@@ -147,7 +147,7 @@
       return new Promise((resolve, reject) => {
         this.waiters.set(requestId, { type: replyType, resolve, reject });
         setTimeout(() => {
-          if (this.waiters.delete(requestId)) reject(new Error("The rewards engine didn't answer in time."));
+          if (this.waiters.delete(requestId)) reject(new Error(`The ${this.opts.engineName || "rewards engine"} didn't answer in time.`));
         }, timeoutMs || 8000);
         const a = Object.assign({ rsCommand: command, rsRequestId: requestId }, args || {});
         this.doAction(a).catch((e) => {

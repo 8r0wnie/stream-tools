@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Discord Manager</title>
+  <link rel="stylesheet" href="css/dock.css">
+</head>
+<body>
+  <header class="head">
+    <span class="logo" id="logo"></span>
+    <div class="brand">
+      <strong id="server-name">Discord</strong>
+      <span class="sub" id="summary">Connecting…</span>
+    </div>
+    <span class="spacer"></span>
+    <span class="pill" id="sb-status" title="Streamer.bot"><i></i>Streamer.bot</span>
+    <span class="pill" id="dc-status" title="Discord"><i></i>Discord</span>
+  </header>
+
+  <div id="update" class="banner good" hidden></div>
+  <div id="notice" class="banner bad" hidden></div>
+  <div id="setup-overlay" class="banner info" hidden>
+    <span>The Discord overlay isn't in any of your scenes yet.</span>
+    <button id="add-overlay" class="primary">Add to current scene</button>
+  </div>
+
+  <!-- New members waiting for a yes/no. Stays until the list is empty. -->
+  <div id="join-strip" class="join-strip" hidden>
+    <span id="join-strip-text"></span>
+    <button type="button" id="join-review">Review</button>
+  </div>
+
+  <!-- What's on stream right now. Only the buttons in this dock change it. -->
+  <div id="onair" class="onair idle">
+    <span class="onair-tag" id="onair-tag">OFF AIR</span>
+    <div class="onair-what" id="onair-what">Nothing on stream</div>
+    <div class="onair-controls">
+      <select id="layout" title="How it looks on stream">
+        <option value="auto">Auto layout</option>
+        <option value="post">Full post</option>
+        <option value="card">Message only</option>
+        <option value="image">Picture only</option>
+        <option value="imageName">Picture + name</option>
+      </select>
+      <button type="button" id="prev" title="Previous in the queue">◀</button>
+      <button type="button" id="next" title="Next in the queue">▶</button>
+      <button type="button" id="clear" class="danger" title="Take it off stream">Clear</button>
+    </div>
+    <div class="onair-edited" id="onair-edited" hidden>
+      <span>Edited in Discord since you showed it. The stream still shows the version you picked.</span>
+      <button type="button" id="show-new">Show new version</button>
+    </div>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="channels" class="active">Channels</button>
+    <button data-tab="queue">Queue <span class="count" id="queue-count" hidden></span></button>
+    <button data-tab="joins">Joins <span class="count alert" id="join-count" hidden></span></button>
+    <button data-tab="compose">Compose <span class="count" id="draft-dot" hidden>•</span></button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+
+  <main>
+    <!-- Channels -->
+    <section id="tab-channels" class="tab active">
+      <div id="chan-tabs" class="chan-tabs"></div>
+      <div class="chan-wrap">
+        <div id="msg-list" class="msg-list">
+          <p class="muted center">Waiting for Streamer.bot…</p>
+        </div>
+        <button type="button" id="jump" class="jump" hidden>Jump to latest ↓</button>
+      </div>
+    </section>
+
+    <!-- Queue -->
+    <section id="tab-queue" class="tab">
+      <div class="queue-head">
+        <span class="muted small">Line things up here, then step through them with ◀ ▶ in the On air bar.</span>
+        <button type="button" id="queue-clear">Empty the queue</button>
+      </div>
+      <ul id="queue-list" class="queue-list"></ul>
+    </section>
+
+    <!-- Joins -->
+    <section id="tab-joins" class="tab">
+      <div id="setup-alerts" class="banner info" hidden>
+        <span>The join alert overlay isn't in any of your scenes yet.</span>
+        <button id="add-alerts" class="primary">Add to current scene</button>
+      </div>
+      <div id="pending-box" hidden>
+        <div class="joins-head">
+          <h3>Waiting for you</h3>
+          <button type="button" id="dismiss-all" title="Don't show any of these on stream">Dismiss all</button>
+        </div>
+        <ul id="pending-list" class="join-list"></ul>
+      </div>
+      <div class="joins-head">
+        <h3>Everyone who's joined</h3>
+        <input type="search" id="join-search" placeholder="Search names…" spellcheck="false" autocomplete="off">
+      </div>
+      <ul id="join-list" class="join-list"><li class="empty">Loading…</li></ul>
+    </section>
+
+    <!-- Compose -->
+    <section id="tab-compose" class="tab">
+      <label class="field">Post in
+        <select id="c-channel"></select>
+      </label>
+      <div id="c-dest" class="c-dest"></div>
+      <div id="c-reply" class="c-reply" hidden>
+        <span id="c-reply-text"></span>
+        <button type="button" id="c-reply-cancel" title="Post as a normal message instead">✕</button>
+      </div>
+      <div class="c-tools" id="c-tools">
+        <button type="button" data-wrap="**" title="Bold"><b>B</b></button>
+        <button type="button" data-wrap="*" title="Italic"><i>I</i></button>
+        <button type="button" data-wrap="__" title="Underline"><u>U</u></button>
+        <button type="button" data-wrap="~~" title="Strikethrough"><s>S</s></button>
+        <button type="button" data-wrap="||" title="Spoiler">▒</button>
+        <button type="button" data-wrap="`" title="Code">&lt;/&gt;</button>
+        <button type="button" data-line="> " title="Quote">❝</button>
+        <span class="spacer"></span>
+        <span class="muted small" id="c-count">0 / 2000</span>
+      </div>
+      <textarea id="c-text" rows="5" placeholder="Write your message…" spellcheck="true"></textarea>
+      <div id="c-files" class="c-files"></div>
+      <div class="c-row">
+        <button type="button" id="c-attach">📎 Add pictures or files</button>
+        <input type="file" id="c-file" multiple hidden>
+        <span class="muted small" id="c-limit"></span>
+      </div>
+      <label class="c-ping"><input type="checkbox" id="c-ping"> Let @mentions notify people (off: names show, nobody gets pinged)</label>
+      <h3>Preview</h3>
+      <div id="c-preview" class="c-preview"></div>
+      <div class="c-row c-send-row">
+        <span id="c-status" class="small"></span>
+        <button type="button" id="c-clear">Clear</button>
+        <button type="button" id="c-send" class="primary">Send</button>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="tab-settings" class="tab">
+      <div id="bot-card" class="card bot-card" hidden>
+        <span id="bot-avatar"></span>
+        <div class="bot-who">
+          <strong id="bot-name"></strong>
+          <span id="bot-state" class="muted"></span>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" id="reconnect" title="Connect to Discord again">Reconnect</button>
+        <button type="button" id="change-bot" title="Use a different bot or a new token">Change bot</button>
+      </div>
+
+      <div id="intent-warn" class="banner bad" hidden></div>
+
+      <div id="invite-box" class="card" hidden>
+        <strong>Add the bot to your server</strong>
+        <p class="muted">Open this link in your web browser, pick your server, then click <b>Authorize</b>. The dock updates by itself once the bot is in.</p>
+        <div class="row">
+          <input type="text" id="invite-url" readonly spellcheck="false">
+          <button type="button" id="copy-invite" class="primary">Copy link</button>
+        </div>
+      </div>
+
+      <label id="guild-box" class="field" hidden>Server
+        <select id="guild"></select>
+      </label>
+
+      <div id="setup-box" class="card" hidden>
+        <strong>Set up your Discord bot</strong>
+        <p class="muted">Stream Tools reads and posts in Discord through a bot you own. You make it once (free); every PC that runs Stream Tools just needs its token. Already have a token? Skip to the box at the bottom.</p>
+        <ol class="guide">
+          <li>Open the Discord Developer Portal in your web browser and log in with the Discord account that owns your server.
+            <div class="row"><input type="text" id="portal-url" readonly spellcheck="false"><button type="button" id="copy-portal">Copy link</button></div>
+          </li>
+          <li>Click <b>New Application</b> (top right). Type the bot's name: viewers see it on everything the bot posts. Tick the agreement and click <b>Create</b>.</li>
+          <li>Optional: upload a picture under <b>App Icon</b> and click <b>Save Changes</b>.</li>
+          <li>Click <b>Bot</b> in the menu on the left. Scroll to <b>Privileged Gateway Intents</b>, switch on <b>Server Members Intent</b> and <b>Message Content Intent</b>, and click <b>Save Changes</b>.</li>
+          <li>Scroll up to <b>Token</b>. Click <b>Reset Token</b>, then <b>Yes, do it!</b> (Discord may ask for your password or 2FA code). Click <b>Copy</b>.</li>
+        </ol>
+        <form id="token-form" class="token-form">
+          <label class="field">Bot token
+            <input type="password" id="token" autocomplete="off" spellcheck="false" placeholder="Paste the token here">
+          </label>
+          <button type="submit" class="primary" id="token-save">Connect</button>
+          <button type="button" id="token-cancel" hidden>Cancel</button>
+        </form>
+        <p class="muted small">The token is kept encrypted by Streamer.bot on this PC only. Anyone who has it can control your bot, so never share it or paste it in chat. If it ever leaks, click Reset Token in the portal and connect again with the new one.</p>
+      </div>
+
+      <div id="notify-box" hidden>
+        <h3>Notices in this dock</h3>
+        <div class="checks">
+          <label><input type="checkbox" id="n-joins"> Tell me when someone joins</label>
+          <label><input type="checkbox" id="n-sound"> Play a sound</label>
+        </div>
+        <div class="row">
+          <span class="muted small" id="mute-state"></span>
+          <button type="button" id="mute">Mute for 1 hour</button>
+        </div>
+        <p class="muted small">Only you see these. Nothing goes on stream until you click Show on stream.</p>
+      </div>
+
+      <div id="look-box" hidden>
+        <h3>On-stream look</h3>
+        <div class="look-grid">
+          <label class="field">Style
+            <select data-look="Style"><option value="dark">Dark card</option><option value="light">Light card</option><option value="glass">Frosted glass</option></select>
+          </label>
+          <label class="field">Accent color
+            <input type="color" data-look="Accent">
+          </label>
+          <label class="field">Text size
+            <select data-look="TextScale"><option value="0.8">Small</option><option value="1">Medium</option><option value="1.25">Large</option><option value="1.5">Extra large</option></select>
+          </label>
+          <label class="field">Position
+            <select data-look="Position"><option value="center">Center</option><option value="left">Left</option><option value="right">Right</option><option value="top">Top</option><option value="bottom">Bottom</option></select>
+          </label>
+          <label class="field">Card width
+            <select data-look="MaxWidth"><option value="45">Narrow</option><option value="60">Medium</option><option value="70">Wide</option><option value="90">Full</option></select>
+          </label>
+          <label class="field">Show uses
+            <select data-look="Layout"><option value="auto">Auto layout</option><option value="post">Full post</option><option value="card">Message only</option><option value="image">Picture only</option><option value="imageName">Picture + name</option></select>
+          </label>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" data-look="ShowAvatar"> Profile picture</label>
+          <label><input type="checkbox" data-look="ShowChannel"> Channel name</label>
+          <label><input type="checkbox" data-look="ShowTime"> Time posted</label>
+          <label><input type="checkbox" data-look="HideSpoilers"> Keep spoilers hidden</label>
+        </div>
+        <div class="look-grid">
+          <label class="field">Join alert title
+            <input type="text" data-look="JoinTitle" maxlength="60">
+          </label>
+          <label class="field">Join alert line ({server} = server name)
+            <input type="text" data-look="JoinText" maxlength="80">
+          </label>
+          <label class="field">Join alert stays
+            <select data-look="JoinSeconds"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option><option value="20">20 seconds</option></select>
+          </label>
+        </div>
+        <p class="muted small">Size and place the overlays themselves in OBS like any source. They're see-through when nothing is showing.</p>
+      </div>
+
+      <div id="tabs-box" hidden>
+        <h3>Channel tabs</h3>
+        <p class="muted small">The channels you can browse in the Channels tab, in this order.</p>
+        <ul id="tab-list" class="tab-list"></ul>
+        <div class="row">
+          <select id="add-channel"></select>
+          <button type="button" id="add-tab">Add</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="lightbox" class="lightbox" hidden>
+    <img id="lb-img" alt="">
+    <div class="lb-bar">
+      <span id="lb-name"></span>
+      <button type="button" id="lb-show" class="live">▶ Show</button>
+      <button type="button" id="lb-queue">+ Queue</button>
+      <button type="button" id="lb-close">Close</button>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="../version.js" onerror="void 0"></script>
+  <script src="js/shared/sha256.js"></script>
+  <script src="js/shared/sb-ws.js"></script>
+  <script src="js/shared/obs-ws.js"></script>
+  <script src="js/shared/updates.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/markdown.js"></script>
+  <script src="js/dock.js"></script>
+</body>
+</html>

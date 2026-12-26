@@ -5,18 +5,22 @@
   Installs:
     Chat Highlight  - click chat messages in an OBS dock to pop them up on stream
     BaldCoin        - viewer rewards engine in Streamer.bot + OBS dock + leaderboard overlay
+    Discord         - Discord engine in Streamer.bot (your own bot) + OBS dock
 
   What it changes (everything backed up first, OBS/Streamer.bot closed while editing):
     %LOCALAPPDATA%\StreamTools\           the plugin files + settings + a copy of this setup
     OBS:          WebSocket server on (keeps your password), adds the docks
-    Streamer.bot: adds the "Stream Rewards Engine" action, makes sure its WebSocket
-                  server is on and not clashing with OBS, turns on Present Viewers
+    Streamer.bot: adds the "Stream Rewards Engine" and "Stream Tools Discord" actions,
+                  makes sure its WebSocket server is on and not clashing with OBS,
+                  turns on Present Viewers. The Discord bot token is saved encrypted
+                  (this Windows user only) in <Streamer.bot>\data\stream-discord.
   Updates come from the GitHub releases of the repo named in version.json.
 
   Command line (testing / automation):
-    setup.ps1 -Silent [-Channel x] [-StreamerBotDir path] [-NoChatHighlight] [-NoRewards] [-NoLaunch] [-Repair]
+    setup.ps1 -Silent [-Channel x] [-StreamerBotDir path] [-NoChatHighlight] [-NoRewards] [-NoDiscord] [-NoLaunch] [-Repair]
     setup.ps1 -Silent -Uninstall
     -ObsConfigDir / -InstallRoot override default locations; -SkipProcessCheck skips closing apps.
+    -Preview <folder> draws the windows to PNG files there instead of showing them (for checking the layout).
 #>
 param(
   [string]$ObsConfigDir = (Join-Path $env:APPDATA 'obs-studio'),
@@ -30,10 +34,12 @@ param(
   [int]$Duration = -1,
   [switch]$NoChatHighlight,
   [switch]$NoRewards,
+  [switch]$NoDiscord,
   [switch]$NoLaunch,
   [switch]$Repair,
   [switch]$NoShortcuts,
   [switch]$SkipProcessCheck,
+  [string]$Preview = '',
   [string]$OldChatHighlightDir = (Join-Path $env:LOCALAPPDATA 'ChatHighlight')
 )
 
@@ -41,15 +47,21 @@ $ErrorActionPreference = 'Stop'
 $PayloadDir = $PSScriptRoot
 $AppSource = Join-Path $PayloadDir 'app'
 $EngineSource = Join-Path $PayloadDir 'engine\RewardsEngine.cs'
+$DiscordEngineSource = Join-Path $PayloadDir 'engine\DiscordEngine.cs'
 $Utf8NoBom = New-Object System.Text.UTF8Encoding $false
 $Package = [IO.File]::ReadAllText((Join-Path $PayloadDir 'version.json')) | ConvertFrom-Json
 $script:LogBox = $null
 $script:Form = $null
 . (Join-Path $PayloadDir 'lib\streamerbot.ps1')
+. (Join-Path $PayloadDir 'lib\discord-setup.ps1')
+# A bot set up in this window, saved when Install runs: @{ Token; BotName; GuildId; GuildName }
+$script:PendingDiscord = $null
 
 $DockDefs = @{
   chat    = @{ Title = 'Chat Highlight'; Pattern = '(?i)chat-?highlight[^"]*/dock\.html'; File = 'chat-highlight\dock.html' }
   rewards = @{ Title = 'BaldCoin'; Pattern = '(?i)stream-rewards[^"]*/dock\.html'; File = 'stream-rewards\dock.html' }
+  # Not just "Discord": a dock with the same title is replaced, and people may have their own Discord web dock.
+  discord = @{ Title = 'Discord Manager'; Pattern = '(?i)/discord/dock\.html'; File = 'discord\dock.html' }
 }
 
 # ---------------------------------------------------------------- helpers ---
@@ -103,9 +115,10 @@ function Compare-Version([string]$a, [string]$b) {
 
 function Read-InstallState {
   $s = @{ channel = ''; position = 'bottom-left'; duration = 0; color = 'rainbow'; streamerbotDir = '';
-    chat = $true; rewards = $true; lbPosition = 'top-right'; lbCount = 5; version = '' }
+    chat = $true; rewards = $true; discord = $true; lbPosition = 'top-right'; lbCount = 5; version = '' }
   $f = Join-Path $InstallRoot 'install.json'
   if (Test-Path $f) {
+    $s.discord = $false   # installed before Discord existed: only add it when ticked
     try {
       $j = Read-Text $f | ConvertFrom-Json
       foreach ($p in $j.PSObject.Properties) { $s[$p.Name] = $p.Value }
@@ -333,6 +346,27 @@ window.STREAM_REWARDS_CONFIG = {
   Write-Text (Join-Path $dir 'config.js') $js
 }
 
+function Write-DiscordConfig([string]$dir, $obsWs, $sb) {
+  $js = @"
+// Written by the Stream Tools setup wizard. Run setup again to change these.
+// The bot token is NOT here: Streamer.bot keeps it encrypted.
+window.STREAM_DISCORD_CONFIG = {
+  streamerbot: {
+    host: $(ConvertTo-JsString $sb.Host),
+    port: $($sb.Port),
+    password: $(ConvertTo-JsString $sb.Password),
+    actionId: $(ConvertTo-JsString $sb.ActionId),
+  },
+  obs: {
+    host: "127.0.0.1",
+    port: $($obsWs.Port),
+    password: $(ConvertTo-JsString $obsWs.Password),
+  },
+};
+"@
+  Write-Text (Join-Path $dir 'config.js') $js
+}
+
 function Copy-Component([string]$name) {
   $dest = Join-Path $InstallRoot $name
   if (Test-Path $dest) { Get-ChildItem $dest -Force | Remove-Item -Recurse -Force }
@@ -364,39 +398,40 @@ function Install-StreamTools([hashtable]$s, [bool]$launch, [bool]$repair = $fals
   if (-not (Test-Path (Join-Path $AppSource 'chat-highlight\dock.html'))) {
     throw "Setup files are missing ($AppSource). Copy the whole 'Stream Tools Setup' folder, not just the .bat file."
   }
-  if (-not $s.chat -and -not $s.rewards) { throw 'Pick at least one thing to install.' }
+  if (-not $s.chat -and -not $s.rewards -and -not $s.discord) { throw 'Pick at least one thing to install.' }
   if (-not (Test-Path $ObsConfigDir)) {
     throw "Couldn't find OBS settings at $ObsConfigDir.`nInstall OBS Studio (28 or newer), open it once, close it, then run setup again."
   }
-  if ($s.rewards -and -not (Test-StreamerBotDir $s.streamerbotDir)) {
-    throw "Choose your Streamer.bot folder (the one with Streamer.bot.exe in it), or untick BaldCoin."
+  $needSb = [bool]($s.rewards -or $s.discord)
+  if ($needSb -and -not (Test-StreamerBotDir $s.streamerbotDir)) {
+    throw "Choose your Streamer.bot folder (the one with Streamer.bot.exe in it), or untick BaldCoin and Discord."
   }
   $obsExe = Find-ObsExe
   if ($obsExe) {
     $ver = (Get-Item $obsExe).VersionInfo.ProductMajorPart
     if ($ver -and $ver -lt 28) { throw "OBS $ver is too old. Stream Tools needs OBS 28 or newer." }
   }
-  if (-not (Close-Apps ([bool]$s.rewards) $s.streamerbotDir)) { Write-Log 'Setup cancelled. Nothing was changed.'; return $false }
+  if (-not (Close-Apps $needSb $s.streamerbotDir)) { Write-Log 'Setup cancelled. Nothing was changed.'; return $false }
 
   $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
   New-Item -ItemType Directory -Force $InstallRoot | Out-Null
 
-  Write-Log '1/5  OBS WebSocket server'
+  Write-Log '1/6  OBS WebSocket server'
   $obsWs = Enable-ObsWebSocket
   $ini = Get-UiIniPath
   Backup-Once $ini
 
   if ($s.chat) {
-    Write-Log '2/5  Chat Highlight'
+    Write-Log '2/6  Chat Highlight'
     $chatDir = Copy-Component 'chat-highlight'
     Move-OldChatHighlight $chatDir
     Write-ChatHighlightConfig $chatDir $obsWs $null $s
     Update-DockList $ini $DockDefs.chat.Title $DockDefs.chat.Pattern ([Uri](Join-Path $InstallRoot $DockDefs.chat.File)).AbsoluteUri
     Write-Log '  Files installed, dock added.'
-  } else { Write-Log '2/5  Chat Highlight: skipped' }
+  } else { Write-Log '2/6  Chat Highlight: skipped' }
 
   if ($s.rewards) {
-    Write-Log "3/5  BaldCoin (Streamer.bot $(Get-StreamerBotVersion $s.streamerbotDir))"
+    Write-Log "3/6  BaldCoin (Streamer.bot $(Get-StreamerBotVersion $s.streamerbotDir))"
     $dir = Copy-Component 'stream-rewards'
     $sb = Install-RewardsEngine $s.streamerbotDir $EngineSource $obsWs.Port (Join-Path $InstallRoot "backups\streamerbot-$stamp") $repair
     foreach ($c in $sb.Changes) { Write-Log "  $c" }
@@ -407,9 +442,28 @@ function Install-StreamTools([hashtable]$s, [bool]$launch, [bool]$repair = $fals
     foreach ($p in Get-StreamerBotProcess '') {
       Write-Log "  WARNING: another Streamer.bot is running from $(Split-Path $p.Path). BaldCoin was installed in $($s.streamerbotDir). If that's the wrong one, pick the right folder and install again."
     }
-  } else { Write-Log '3/5  BaldCoin: skipped' }
+  } else { Write-Log '3/6  BaldCoin: skipped' }
 
-  Write-Log '4/5  Saving settings and update info'
+  $dsb = $null
+  if ($s.discord) {
+    Write-Log '4/6  Discord'
+    $dcDir = Copy-Component 'discord'
+    $dsb = Install-DiscordEngine $s.streamerbotDir $DiscordEngineSource $obsWs.Port (Join-Path $InstallRoot "backups\streamerbot-$stamp-discord") $repair
+    foreach ($c in $dsb.Changes) { if ($c -notmatch 'WebSocket') { Write-Log "  $c" } }
+    if (-not $s.rewards) { foreach ($c in $dsb.Changes) { if ($c -match 'WebSocket') { Write-Log "  $c" } } }
+    Write-DiscordConfig $dcDir $obsWs $dsb
+    if ($script:PendingDiscord) {
+      Save-DiscordToken $s.streamerbotDir $script:PendingDiscord.Token
+      Set-DiscordGuild $s.streamerbotDir $script:PendingDiscord.GuildId
+      Write-Log "  Saved the token for the bot $($script:PendingDiscord.BotName) (encrypted, this PC only)"
+      $script:PendingDiscord = $null
+    } elseif (Test-DiscordTokenSaved $s.streamerbotDir) { Write-Log '  Using the Discord bot already set up on this PC' }
+    else { Write-Log '  No Discord bot yet: click "Set up bot..." and Install again, or set it up in the Discord dock''s Settings tab.' }
+    Update-DockList $ini $DockDefs.discord.Title $DockDefs.discord.Pattern ([Uri](Join-Path $InstallRoot $DockDefs.discord.File)).AbsoluteUri
+    Write-Log '  Dock added.'
+  } else { Write-Log '4/6  Discord: skipped' }
+
+  Write-Log '5/6  Saving settings and update info'
   Write-Text (Join-Path $InstallRoot 'version.js') ("// Written by Stream Tools setup.`nwindow.STREAM_TOOLS_INFO = " + (([pscustomobject]@{ version = $Package.version; repo = $Package.repo }) | ConvertTo-Json -Compress) + ";`n")
   $setupDir = Join-Path $InstallRoot 'setup'
   if ((Resolve-Path $PayloadDir).Path.TrimEnd('\') -ne $setupDir.TrimEnd('\')) {
@@ -421,7 +475,7 @@ function Install-StreamTools([hashtable]$s, [bool]$launch, [bool]$repair = $fals
   Save-InstallState $s
 
   if (-not $NoShortcuts) {
-    Write-Log '5/5  Start menu + desktop shortcut "Stream Tools"'
+    Write-Log '6/6  Start menu + desktop shortcut "Stream Tools"'
     $ps = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $argsLine = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$setupDir\setup.ps1`""
     $icon = if ($obsExe) { "$obsExe,0" } else { $null }
@@ -429,23 +483,40 @@ function Install-StreamTools([hashtable]$s, [bool]$launch, [bool]$repair = $fals
   }
 
   Write-Log ''
-  if ($launch -and $s.rewards) {
-    Write-Log 'Starting Streamer.bot and testing the rewards engine (up to a couple of minutes)...'
+  if ($launch -and $needSb) {
+    Write-Log 'Starting Streamer.bot and testing (up to a couple of minutes)...'
     $since = Get-Date
     Start-Process -FilePath (Join-Path $s.streamerbotDir 'Streamer.bot.exe') -WorkingDirectory $s.streamerbotDir
-    $test = Test-RewardsEngine $sb $s.streamerbotDir $since
-    if ($test.Ok) { Write-Log "  OK: $($test.Message)" }
-    else {
-      Write-Log "  PROBLEM: $($test.Message)"
-      foreach ($d in $test.Details) { Write-Log "    $d" }
-      if (-not $repair) { Write-Log '  Click Repair BaldCoin to reinstall the engine, switch it on and test it again.' }
-      else { Write-Log "  The log is in $($s.streamerbotDir)\logs. Send it along with this text to get this fixed." }
+    if ($s.rewards) {
+      $test = Test-RewardsEngine $sb $s.streamerbotDir $since
+      if ($test.Ok) { Write-Log "  OK: $($test.Message)" }
+      else {
+        Write-Log "  PROBLEM: $($test.Message)"
+        foreach ($d in $test.Details) { Write-Log "    $d" }
+        if (-not $repair) { Write-Log '  Click Repair BaldCoin to reinstall the engine, switch it on and test it again.' }
+        else { Write-Log "  The log is in $($s.streamerbotDir)\logs. Send it along with this text to get this fixed." }
+      }
+    }
+    if ($s.discord) {
+      $test = Test-DiscordEngine $dsb $s.streamerbotDir $since
+      if (-not $test.Ok) {
+        Write-Log "  PROBLEM: $($test.Message)"
+        foreach ($d in $test.Details) { Write-Log "    $d" }
+        Write-Log "  The log is in $($s.streamerbotDir)\logs."
+      } else {
+        Write-Log "  OK: $($test.Message)"
+        # Give it a few seconds to log in to Discord, then say how that went.
+        $st = Wait-DiscordConnected $dsb $s.streamerbotDir $test.Status
+        if ($st.state -eq 'connected') { Write-Log "  Discord: connected as $($st.bot.name)$(if ($st.guild) { " in $($st.guild.name)" })" }
+        elseif ($st.state -ne 'no-token') { Write-Log "  Discord: $($st.detail)" }
+      }
     }
     Write-Log ''
   }
   Write-Log "Done! Stream Tools $($Package.version) is installed. In OBS:"
   if ($s.chat) { Write-Log '  - Chat Highlight dock: click "Add to current scene", then press Test.' }
   if ($s.rewards) { Write-Log '  - BaldCoin dock: click "Add to current scene" for the leaderboard.' }
+  if ($s.discord) { Write-Log '  - Discord dock: pick your channel tabs in its Settings tab.' }
   Write-Log '  Docks hidden? Use the Docks menu in OBS.'
   Write-Log '  Settings/updates later: Start menu > Stream Tools.'
 
@@ -467,8 +538,11 @@ function Uninstall-StreamTools([hashtable]$s) {
     foreach ($d in $DockDefs.Values) { Update-DockList $ini $d.Title $d.Pattern $null }
   }
   if ($hasSb) {
+    $bak = Join-Path $env:TEMP ("streamtools-uninstall-" + (Get-Date).ToString('yyyyMMddHHmmss'))
     Write-Log 'Removing the Stream Rewards Engine action from Streamer.bot'
-    [void](Uninstall-RewardsEngine $sbDir (Join-Path $env:TEMP ("streamtools-uninstall-" + (Get-Date).ToString('yyyyMMddHHmmss'))))
+    [void](Uninstall-RewardsEngine $sbDir $bak)
+    Write-Log 'Removing the Stream Tools Discord action from Streamer.bot'
+    [void](Uninstall-DiscordEngine $sbDir $bak)
   }
   foreach ($p in Get-ShortcutPaths) { if (Test-Path $p) { Remove-Item $p -Force } }
   Write-Log "Deleting $InstallRoot"
@@ -480,6 +554,7 @@ function Uninstall-StreamTools([hashtable]$s) {
   Write-Log ''
   Write-Log 'Uninstalled. Delete the overlay sources from your OBS scenes if you added them.'
   if ($hasSb) { Write-Log "BaldCoin balances were kept in $sbDir\data\stream-rewards (delete that folder to erase them)." }
+  if ($hasSb -and (Test-Path (Join-Path $sbDir 'data\stream-discord'))) { Write-Log "Discord settings were kept in $sbDir\data\stream-discord (the bot token was deleted)." }
   return $true
 }
 
@@ -546,7 +621,7 @@ function Show-Wizard {
   $form.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
   $form.AutoScaleMode = 'Dpi'
   $form.Text = 'Stream Tools Setup'
-  $form.ClientSize = New-Object System.Drawing.Size(540, 610)
+  $form.ClientSize = New-Object System.Drawing.Size(540, 694)
   $form.FormBorderStyle = 'FixedDialog'
   $form.MaximizeBox = $false
   $form.StartPosition = 'CenterScreen'
@@ -562,7 +637,7 @@ function Show-Wizard {
   $title.ForeColor = [System.Drawing.Color]::White
   $title.SetBounds(22, 8, 300, 36)
   $sub = New-Object System.Windows.Forms.Label
-  $sub.Text = 'Chat Highlight + BaldCoin rewards for OBS'
+  $sub.Text = 'Chat Highlight, BaldCoin rewards and Discord for OBS'
   $sub.ForeColor = [System.Drawing.Color]::FromArgb(201, 195, 255)
   $sub.SetBounds(24, 44, 360, 22)
   $ver = New-Object System.Windows.Forms.Label
@@ -602,7 +677,7 @@ function Show-Wizard {
   $chkRewards = New-Object System.Windows.Forms.CheckBox
   $chkRewards.Text = 'BaldCoin rewards (uses Streamer.bot)'; $chkRewards.Font = $bold; $chkRewards.Checked = [bool]$st.rewards
   $chkRewards.SetBounds(22, 180, 400, 26)
-  $lblSb = New-Label 'Streamer.bot folder' 42 208 300
+  $lblSb = New-Label 'Streamer.bot folder (for BaldCoin and Discord)' 42 208 400
   $txtSb = New-Object System.Windows.Forms.TextBox
   $txtSb.SetBounds(42, 229, 388, 26); $txtSb.Text = [string]$st.streamerbotDir
   $btnBrowse = New-Object System.Windows.Forms.Button
@@ -614,31 +689,40 @@ function Show-Wizard {
   $counts = [ordered]@{ '3' = 3; '5' = 5; '8' = 8; '10' = 10 }
   $cmbCount = New-Combo $counts ([int]$st.lbCount) 222 305 70
 
+  # --- Discord
+  $chkDiscord = New-Object System.Windows.Forms.CheckBox
+  $chkDiscord.Text = 'Discord (uses Streamer.bot and your own Discord bot)'; $chkDiscord.Font = $bold; $chkDiscord.Checked = [bool]$st.discord
+  $chkDiscord.SetBounds(22, 346, 480, 26)
+  $lblDc = New-Label '' 42 376 330
+  $lblDc.Height = 40
+  $btnDc = New-Object System.Windows.Forms.Button
+  $btnDc.Text = 'Set up bot...'; $btnDc.SetBounds(376, 374, 140, 30)
+
   $chkLaunch = New-Object System.Windows.Forms.CheckBox
   $chkLaunch.Text = 'Open OBS and Streamer.bot when done'; $chkLaunch.Checked = $true
-  $chkLaunch.SetBounds(22, 346, 340, 24)
+  $chkLaunch.SetBounds(22, 430, 340, 24)
   $btnRepair = New-Object System.Windows.Forms.Button
-  $btnRepair.Text = 'Repair BaldCoin'; $btnRepair.SetBounds(376, 342, 140, 30); $btnRepair.Enabled = $installed
+  $btnRepair.Text = 'Repair BaldCoin'; $btnRepair.SetBounds(376, 426, 140, 30); $btnRepair.Enabled = $installed
 
   $log = New-Object System.Windows.Forms.TextBox
   $log.Multiline = $true; $log.ReadOnly = $true; $log.ScrollBars = 'Vertical'
   $log.BackColor = [System.Drawing.Color]::FromArgb(246, 245, 251)
   $log.Font = New-Object System.Drawing.Font('Consolas', 9)
-  $log.SetBounds(22, 378, 494, 170)
+  $log.SetBounds(22, 462, 494, 170)
   $log.Text = "Ready. OBS and Streamer.bot will be closed during setup, so don't run this while live." + [Environment]::NewLine
   $script:LogBox = $log
 
   $btnUninstall = New-Object System.Windows.Forms.Button
-  $btnUninstall.Text = 'Uninstall'; $btnUninstall.SetBounds(22, 562, 90, 34); $btnUninstall.Enabled = $installed
+  $btnUninstall.Text = 'Uninstall'; $btnUninstall.SetBounds(22, 646, 90, 34); $btnUninstall.Enabled = $installed
   $btnUpdate = New-Object System.Windows.Forms.Button
-  $btnUpdate.Text = 'Check for updates'; $btnUpdate.SetBounds(118, 562, 140, 34)
+  $btnUpdate.Text = 'Check for updates'; $btnUpdate.SetBounds(118, 646, 140, 34)
   $btnInstall = New-Object System.Windows.Forms.Button
   $btnInstall.Text = $(if ($installed) { 'Update / Save' } else { 'Install' })
-  $btnInstall.SetBounds(296, 562, 112, 34)
+  $btnInstall.SetBounds(296, 646, 112, 34)
   $btnInstall.BackColor = $gold; $btnInstall.FlatStyle = 'Flat'; $btnInstall.FlatAppearance.BorderSize = 0
   $btnInstall.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 9.75)
   $btnClose = New-Object System.Windows.Forms.Button
-  $btnClose.Text = 'Close'; $btnClose.SetBounds(416, 562, 100, 34)
+  $btnClose.Text = 'Close'; $btnClose.SetBounds(416, 646, 100, 34)
   $form.AcceptButton = $btnInstall
   $form.CancelButton = $btnClose
 
@@ -648,13 +732,39 @@ function Show-Wizard {
     elseif (Test-StreamerBotDir $d) { $lblSbStatus.ForeColor = [System.Drawing.Color]::SeaGreen; $lblSbStatus.Text = "Found Streamer.bot $(Get-StreamerBotVersion $d)" }
     else { $lblSbStatus.ForeColor = [System.Drawing.Color]::Firebrick; $lblSbStatus.Text = "That folder doesn't contain Streamer.bot.exe." }
   }
+  $refreshDc = {
+    $d = $txtSb.Text.Trim()
+    if ($script:PendingDiscord) {
+      $lblDc.ForeColor = [System.Drawing.Color]::SeaGreen
+      $where = if ($script:PendingDiscord.GuildName) { " in $($script:PendingDiscord.GuildName)" } else { '' }
+      $lblDc.Text = "Bot ready: $($script:PendingDiscord.BotName)$where. It's saved when you click $($btnInstall.Text)."
+      $btnDc.Text = 'Change bot...'
+    } elseif (Test-DiscordTokenSaved $d) {
+      $lblDc.ForeColor = [System.Drawing.Color]::SeaGreen
+      $lblDc.Text = 'A Discord bot is already set up on this PC.'
+      $btnDc.Text = 'Change bot...'
+    } else {
+      $lblDc.ForeColor = [System.Drawing.Color]::DimGray
+      $lblDc.Text = 'No bot yet. Click Set up bot... to make one or enter its token (or do it later in the Discord dock).'
+      $btnDc.Text = 'Set up bot...'
+    }
+  }
   $syncEnabled = {
     foreach ($c in @($txtChannel, $cmbPos, $cmbDur)) { $c.Enabled = $chkChat.Checked }
-    foreach ($c in @($txtSb, $btnBrowse, $cmbLb, $cmbCount)) { $c.Enabled = $chkRewards.Checked }
+    foreach ($c in @($cmbLb, $cmbCount)) { $c.Enabled = $chkRewards.Checked }
+    foreach ($c in @($txtSb, $btnBrowse)) { $c.Enabled = $chkRewards.Checked -or $chkDiscord.Checked }
+    foreach ($c in @($lblDc, $btnDc)) { $c.Enabled = $chkDiscord.Checked }
   }
   $chkChat.Add_CheckedChanged($syncEnabled)
   $chkRewards.Add_CheckedChanged($syncEnabled)
+  $chkDiscord.Add_CheckedChanged($syncEnabled)
   $txtSb.Add_TextChanged($refreshSb)
+  $txtSb.Add_TextChanged($refreshDc)
+  $btnDc.Add_Click({
+    $r = Show-DiscordSetup $form
+    if ($r) { $script:PendingDiscord = $r }
+    & $refreshDc
+  })
   $btnBrowse.Add_Click({
     $dlg = New-Object System.Windows.Forms.OpenFileDialog
     $dlg.Title = 'Find Streamer.bot.exe'
@@ -665,9 +775,9 @@ function Show-Wizard {
 
   $setBusy = {
     param($busy)
-    foreach ($c in @($btnInstall, $btnUninstall, $btnUpdate, $btnRepair, $btnClose, $chkChat, $chkRewards, $chkLaunch)) { $c.Enabled = -not $busy }
-    if (-not $busy) { & $syncEnabled; $btnUninstall.Enabled = $btnRepair.Enabled = Test-Path (Join-Path $InstallRoot 'install.json') }
-    else { foreach ($c in @($txtChannel, $cmbPos, $cmbDur, $txtSb, $btnBrowse, $cmbLb, $cmbCount)) { $c.Enabled = $false } }
+    foreach ($c in @($btnInstall, $btnUninstall, $btnUpdate, $btnRepair, $btnClose, $chkChat, $chkRewards, $chkDiscord, $chkLaunch)) { $c.Enabled = -not $busy }
+    if (-not $busy) { & $syncEnabled; & $refreshDc; $btnUninstall.Enabled = $btnRepair.Enabled = Test-Path (Join-Path $InstallRoot 'install.json') }
+    else { foreach ($c in @($txtChannel, $cmbPos, $cmbDur, $txtSb, $btnBrowse, $cmbLb, $cmbCount, $btnDc)) { $c.Enabled = $false } }
     $form.UseWaitCursor = $busy
   }
 
@@ -677,6 +787,7 @@ function Show-Wizard {
     $s = Read-InstallState
     $s.chat = $chkChat.Checked
     $s.rewards = $chkRewards.Checked
+    $s.discord = $chkDiscord.Checked
     $s.channel = $txtChannel.Text.Trim()
     $s.position = $Positions[$cmbPos.SelectedItem]
     $s.duration = $Durations[$cmbDur.SelectedItem]
@@ -700,7 +811,7 @@ function Show-Wizard {
   $btnRepair.Add_Click({ & $runInstall $true })
 
   $btnUninstall.Add_Click({
-    if (-not (Confirm-Action "Remove Stream Tools from this PC, OBS and Streamer.bot?`n`n(BaldCoin balances are kept unless you delete them yourself.)")) { return }
+    if (-not (Confirm-Action "Remove Stream Tools from this PC, OBS and Streamer.bot?`n`n(BaldCoin balances are kept unless you delete them yourself. The saved Discord bot token is deleted.)")) { return }
     & $setBusy $true
     $log.Clear()
     try {
@@ -722,18 +833,19 @@ function Show-Wizard {
 
   $form.Controls.AddRange(@($header, $chkChat, $lblCh, $txtChannel, $lblPos, $cmbPos, $lblDur, $cmbDur,
       $chkRewards, $lblSb, $txtSb, $btnBrowse, $lblSbStatus, $lblLb, $cmbLb, $lblCount, $cmbCount,
-      $chkLaunch, $btnRepair, $log, $btnUninstall, $btnUpdate, $btnInstall, $btnClose))
+      $chkDiscord, $lblDc, $btnDc, $chkLaunch, $btnRepair, $log, $btnUninstall, $btnUpdate, $btnInstall, $btnClose))
   $form.ResumeLayout($false)
   $form.PerformLayout()
   & $syncEnabled
   & $refreshSb
+  & $refreshDc
 
   $form.Add_Shown({
     if (-not (Test-StreamerBotDir $txtSb.Text.Trim())) {
       $lblSbStatus.ForeColor = [System.Drawing.Color]::DimGray
       $lblSbStatus.Text = 'Looking for Streamer.bot...'
       [System.Windows.Forms.Application]::DoEvents()
-      $found = @(Find-StreamerBotDirs $st.streamerbotDir)
+      $found = Find-StreamerBotDirs $st.streamerbotDir   # already a list; @() would nest it
       if ($found.Count) { $txtSb.Text = $found[0] }
       & $refreshSb
     }
@@ -742,7 +854,27 @@ function Show-Wizard {
       & $runInstall $false
     }
   })
+  if ($Preview) {
+    & $syncEnabled
+    Save-FormPicture $form (Join-Path $Preview 'setup-main.png')
+    [void](Show-DiscordSetup $form $Preview)
+    return
+  }
   [void]$form.ShowDialog()
+}
+
+# Draws a window to a PNG. It is shown far off-screen first: Windows only paints shown windows.
+function Save-FormPicture($ctl, [string]$path) {
+  if (-not $ctl.Visible) {
+    $ctl.StartPosition = 'Manual'; $ctl.ShowInTaskbar = $false
+    $ctl.Location = New-Object System.Drawing.Point -20000, -20000
+    $ctl.Show()
+  }
+  [System.Windows.Forms.Application]::DoEvents()
+  $bmp = New-Object System.Drawing.Bitmap $ctl.Width, $ctl.Height
+  $ctl.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $ctl.Width, $ctl.Height))
+  $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+  $bmp.Dispose()
 }
 
 # ------------------------------------------------------------------- main ---
@@ -751,12 +883,13 @@ if ($Silent) {
   Add-Type -AssemblyName System.Windows.Forms
   $s = Read-InstallState
   if ($StreamerBotDir) { $s.streamerbotDir = $StreamerBotDir }
-  elseif (-not $NoRewards -and -not (Test-StreamerBotDir $s.streamerbotDir)) { $f = @(Find-StreamerBotDirs $s.streamerbotDir); if ($f.Count) { $s.streamerbotDir = $f[0] } }
+  elseif ((-not $NoRewards -or -not $NoDiscord) -and -not (Test-StreamerBotDir $s.streamerbotDir)) { $f = Find-StreamerBotDirs $s.streamerbotDir; if ($f.Count) { $s.streamerbotDir = $f[0] } }
   if ($null -ne $Channel -and $Channel -ne '') { $s.channel = $Channel }
   if ($Position) { $s.position = $Position }
   if ($Duration -ge 0) { $s.duration = $Duration }
   $s.chat = -not $NoChatHighlight
   $s.rewards = -not $NoRewards
+  $s.discord = -not $NoDiscord
   if ($Uninstall) { $ok = Uninstall-StreamTools $s }
   else { $ok = Install-StreamTools $s (-not $NoLaunch) ([bool]$Repair) }
   if (-not $ok) { exit 1 }

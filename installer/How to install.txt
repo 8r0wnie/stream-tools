@@ -3,6 +3,10 @@ STREAM TOOLS FOR OBS
 
   Chat Highlight  Click a chat message, cheer, sub or donation in an OBS dock
                   and it pops up on stream.
+  Discord         Browse your Discord channels in OBS, put a post or picture
+                  on stream with one click, welcome new members on stream
+                  (you approve each one), and post or reply in Discord.
+                  Uses your own Discord bot; setup walks you through making it.
   BaldCoin        Viewers earn BaldCoin (and XP) for chatting, watching, cheering,
                   subscribing and redeeming channel points. Runs in Streamer.bot,
                   with a dock in OBS and an on-stream leaderboard. They can gift
@@ -15,9 +19,10 @@ FIRST INSTALL
      can't, click Browse and pick the folder that has Streamer.bot.exe in it.
   4. Click Install. OBS and Streamer.bot are closed while setup works, so
      don't do this while you're live. Everything it changes is backed up first.
-  5. OBS opens with two new docks, "Chat Highlight" and "BaldCoin".
-     In each, click "Add to current scene" (BaldCoin has two: the
-     leaderboard, and alerts for level-ups, gifts and presents).
+  5. OBS opens with the new docks ("Chat Highlight", "BaldCoin" and, if
+     ticked, "Discord Manager"). In each, click "Add to current scene"
+     (BaldCoin has two: the leaderboard, and alerts for level-ups, gifts
+     and presents; Discord has two: featured posts, and join alerts).
      (Can't see a dock? OBS menu: Docks > tick it.)
 
 UPDATING
@@ -45,6 +50,19 @@ THEMES (HOLIDAYS, SEASONS AND MORE)
   Christmas extras (presents, Top Santa, naughty or nice) are in the same tab:
   Turn it all on. Turn it all off when it's over.
 
+DISCORD
+  Tick Discord in setup and click "Set up bot...". It walks you through
+  making a free Discord bot (about five minutes), checks the token, and
+  gives you the link that adds the bot to your server. No bot yet? Click
+  Install anyway and do it later in the Discord dock's Settings tab.
+  Already made a bot on another PC? Choose "I already have a bot token".
+  Keep the token secret: anyone who has it can control your bot. It's saved
+  encrypted on this PC only; uninstalling deletes it.
+  In the dock: Settings > Channel tabs picks the channels you browse.
+  Each post has Show (on stream now), + Queue and Reply. Clear takes it off.
+  New members wait in the Joins tab until you click Show on stream.
+  Posts you send appear in Discord under the bot's name, not yours.
+
 IF THE BALDCOIN DOCK SAYS THE ENGINE ISN'T WORKING
   Give it a minute after Streamer.bot opens. If the message stays:
     Start menu (or desktop) > "Stream Tools" > Repair BaldCoin.
@@ -66,5 +84,6 @@ CHAT COMMANDS (BaldCoin, answered by your Streamer.bot bot account)
   All of these can be renamed in the dock: Settings > Chat commands.
 
 REQUIREMENTS
-  Windows 10/11, OBS Studio 28+, Streamer.bot 1.0+ (for BaldCoin),
-  each opened at least once.
+  Windows 10/11, OBS Studio 28+, Streamer.bot 1.0+ (for BaldCoin and
+  Discord), each opened at least once. Discord needs a server where you
+  have the Manage Server permission (the owner has it).

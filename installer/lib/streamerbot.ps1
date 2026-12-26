@@ -152,6 +152,81 @@ function Install-RewardsEngine([string]$sbDir, [string]$engineSource, [int]$obsP
   return @{ Host = $plan.Host; Port = $plan.Port; Password = $plan.Password; Changes = $changes; ActionId = [StreamToolsSbJson]::ActionId }
 }
 
+# The Discord engine. Uses the same Streamer.bot WebSocket server as BaldCoin.
+# Returns @{ Host; Port; Password; Changes; ActionId }
+function Install-DiscordEngine([string]$sbDir, [string]$engineSource, [int]$obsPort, [string]$backupDir, [bool]$forceEnable = $false) {
+  $data = Join-Path $sbDir 'data'
+  $actionsPath = Join-Path $data 'actions.json'
+  $settingsPath = Join-Path $data 'settings.json'
+  if (-not (Test-Path $actionsPath) -or -not (Test-Path $settingsPath)) {
+    throw "Streamer.bot at $sbDir has no saved settings yet. Open Streamer.bot once, close it, then run setup again."
+  }
+  Import-SbJsonHelper $sbDir
+  New-Item -ItemType Directory -Force $backupDir | Out-Null
+  foreach ($f in 'actions.json', 'settings.json') { Copy-Item (Join-Path $data $f) (Join-Path $backupDir $f) -Force }
+  $store = Join-Path $data 'stream-discord'
+  try { New-Item -ItemType Directory -Force $store | Out-Null }
+  catch { throw "The Discord engine can't save its data in $store`: $($_.Exception.Message)" }
+
+  $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+  $refs = [string[]]((Get-EngineReferences) + @("$fw\System.Net.Http.dll", "$fw\System.Security.dll"))
+  $result = [StreamToolsSbJson]::InstallDiscordAction($actionsPath, [IO.File]::ReadAllText($engineSource), $refs, $forceEnable)
+  $changes = @($(if ($result -eq 'updated') { "Updated the 'Stream Tools Discord' action" } else { "Added the 'Stream Tools Discord' action" }))
+
+  $current = @{}
+  $d = [StreamToolsSbJson]::ReadSettings($settingsPath)
+  foreach ($k in $d.Keys) { $current[$k] = $d[$k] }
+  $plan = Resolve-SbWebSocket $current $obsPort
+  $changes += $plan.Changes
+  [StreamToolsSbJson]::ApplySettings($settingsPath, $plan.Address, $plan.Port, $false)
+  return @{ Host = $plan.Host; Port = $plan.Port; Password = $plan.Password; Changes = $changes; ActionId = [StreamToolsSbJson]::DiscordActionId }
+}
+
+function Uninstall-DiscordEngine([string]$sbDir, [string]$backupDir) {
+  $actionsPath = Join-Path $sbDir 'data\actions.json'
+  if (-not (Test-Path $actionsPath)) { return $false }
+  Import-SbJsonHelper $sbDir
+  New-Item -ItemType Directory -Force $backupDir | Out-Null
+  Copy-Item $actionsPath (Join-Path $backupDir 'actions.json') -Force
+  # The bot token is a password: don't leave it behind. The join list and settings stay.
+  $tokenFile = Join-Path $sbDir 'data\stream-discord\token.bin'
+  if (Test-Path $tokenFile) { Remove-Item $tokenFile -Force; Write-Log '  Deleted the saved Discord bot token' }
+  return [StreamToolsSbJson]::UninstallDiscordAction($actionsPath)
+}
+
+# Same encryption as the engine (DPAPI, this Windows user), so only Streamer.bot running as this user can read it.
+$script:DiscordTokenEntropy = [Text.Encoding]::UTF8.GetBytes('StreamTools.Discord.v1')
+
+function Save-DiscordToken([string]$sbDir, [string]$token) {
+  Add-Type -AssemblyName System.Security
+  $dir = Join-Path $sbDir 'data\stream-discord'
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  $enc = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($token), $script:DiscordTokenEntropy, 'CurrentUser')
+  [IO.File]::WriteAllBytes((Join-Path $dir 'token.bin'), $enc)
+}
+
+function Test-DiscordTokenSaved([string]$sbDir) {
+  if (-not (Test-StreamerBotDir $sbDir)) { return $false }
+  $f = Join-Path $sbDir 'data\stream-discord\token.bin'
+  if (-not (Test-Path $f)) { return $false }
+  try {
+    Add-Type -AssemblyName System.Security
+    [void][Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($f), $script:DiscordTokenEntropy, 'CurrentUser')
+    return $true
+  } catch { return $false }
+}
+
+# Remembers which server to use when the bot is in more than one (the engine's own settings file).
+function Set-DiscordGuild([string]$sbDir, [string]$guildId) {
+  if (-not $guildId) { return }
+  $f = Join-Path $sbDir 'data\stream-discord\settings.json'
+  $j = $null
+  if (Test-Path $f) { try { $j = [IO.File]::ReadAllText($f) | ConvertFrom-Json } catch { $j = $null } }
+  if (-not $j) { $j = [pscustomobject]@{ GuildId = ''; Tabs = @() } }
+  if ($j.PSObject.Properties['GuildId']) { $j.GuildId = $guildId } else { $j | Add-Member -NotePropertyName GuildId -NotePropertyValue $guildId }
+  [IO.File]::WriteAllText($f, ($j | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding $false))
+}
+
 function Uninstall-RewardsEngine([string]$sbDir, [string]$backupDir) {
   $actionsPath = Join-Path $sbDir 'data\actions.json'
   if (-not (Test-Path $actionsPath)) { return $false }
@@ -211,7 +286,7 @@ function Get-SbAuth([string]$password, $auth) {
 }
 
 # Engine errors Streamer.bot has logged since $since (compile errors, data folder problems...).
-function Get-EngineLogErrors([string]$sbDir, [datetime]$since) {
+function Get-EngineLogErrors([string]$sbDir, [datetime]$since, [string]$actionName = 'Stream Rewards Engine', [string]$tag = 'StreamRewards') {
   $dir = Join-Path $sbDir 'logs'
   try {
     $custom = [string]([IO.File]::ReadAllText((Join-Path $sbDir 'data\settings.json')) | ConvertFrom-Json).logFolder
@@ -229,17 +304,30 @@ function Get-EngineLogErrors([string]$sbDir, [datetime]$since) {
     $when = [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
     $level = $Matches[2]; $text = $Matches[3]
     if ($when -lt $since.AddSeconds(-1)) { continue }
-    if ($text -match "error creating the instance for 'Stream Rewards Engine'") { $compile = $true; $found += "Streamer.bot couldn't compile the engine:"; continue }
+    if ($text -match "error creating the instance for '$([regex]::Escape($actionName))'") { $compile = $true; $found += "Streamer.bot couldn't compile the engine:"; continue }
     if ($compile -and $text -match 'error CS\d+') { $found += "  $text"; continue }
     $compile = $false
-    if ($level -eq 'ERR' -and $text -match '\[StreamRewards\]') { $found += $text }
+    # The Discord engine logs connection problems as warnings; BaldCoin's warnings are routine.
+    if (($level -eq 'ERR' -or ($level -eq 'WRN' -and $tag -ne 'StreamRewards')) -and $text -match "\[$tag\]") { $found += $text }
   }
   return @($found | Select-Object -Unique -First 8)
 }
 
-# Asks the running engine for its status, like the dock does.
-# Returns @{ Ok; Message; Details } where Message says what is wrong.
 function Test-RewardsEngine($sb, [string]$sbDir, [datetime]$since, [int]$startSeconds = 90, [int]$replySeconds = 60) {
+  return Test-SbEngine $sb $sbDir $since $startSeconds $replySeconds 'rewards'
+}
+
+function Test-DiscordEngine($sb, [string]$sbDir, [datetime]$since, [int]$startSeconds = 90, [int]$replySeconds = 60) {
+  return Test-SbEngine $sb $sbDir $since $startSeconds $replySeconds 'discord'
+}
+
+# Asks the running engine for its status, like the dock does.
+# Returns @{ Ok; Message; Details; Status } where Message says what is wrong.
+function Test-SbEngine($sb, [string]$sbDir, [datetime]$since, [int]$startSeconds, [int]$replySeconds, [string]$which) {
+  $isDiscord = $which -eq 'discord'
+  $label = if ($isDiscord) { 'The Discord engine' } else { 'The rewards engine' }
+  $repairHint = if ($isDiscord) { 'click Install / Update again' } else { 'click Repair BaldCoin again' }
+  $logArgs = if ($isDiscord) { @('Stream Tools Discord', 'StreamDiscord') } else { @('Stream Rewards Engine', 'StreamRewards') }
   $ws = $null
   try {
     $deadline = (Get-Date).AddSeconds($startSeconds)
@@ -249,7 +337,7 @@ function Test-RewardsEngine($sb, [string]$sbDir, [datetime]$since, [int]$startSe
       if ((Wait-SbTask $t $deadline) -and $ws.State -eq 'Open') { break }
       $ws.Dispose()
       if ((Get-Date) -gt $deadline) {
-        return @{ Ok = $false; Details = @(); Message = "Streamer.bot's WebSocket server didn't start on port $($sb.Port). Check that Streamer.bot opened and isn't showing a question, then click Repair BaldCoin again." }
+        return @{ Ok = $false; Details = @(); Message = "Streamer.bot's WebSocket server didn't start on port $($sb.Port). Check that Streamer.bot opened and isn't showing a question, then $repairHint." }
       }
       [void](Wait-SbTask (New-Object 'Threading.Tasks.TaskCompletionSource[bool]').Task (Get-Date).AddMilliseconds(300))
     }
@@ -267,11 +355,29 @@ function Test-RewardsEngine($sb, [string]$sbDir, [datetime]$since, [int]$startSe
     $deadline = (Get-Date).AddSeconds($replySeconds)
     Send-SbMessage $ws @{ request = 'DoAction'; id = 'do'; action = @{ id = $sb.ActionId }; args = @{ rsCommand = 'status'; rsRequestId = 'setup-test' } } $deadline
     $r = Receive-SbMessage $ws { param($m) ($m.id -eq 'do' -and $m.status -ne 'ok') -or $m.data.requestId -eq 'setup-test' } $deadline
-    if ($r -and $r.data.type -eq 'status') { return @{ Ok = $true; Details = @(); Message = "The rewards engine is working (v$($r.data.data.engineVersion), $($r.data.data.viewers) viewers)." } }
-    $why = if (-not $r) { "The rewards engine didn't answer within $replySeconds seconds." }
+    if ($r -and $r.data.type -eq 'status') {
+      $d = $r.data.data
+      $msg = if ($isDiscord) { "The Discord engine is working (v$($d.engineVersion))." } else { "The rewards engine is working (v$($d.engineVersion), $($d.viewers) viewers)." }
+      return @{ Ok = $true; Details = @(); Message = $msg; Status = $d }
+    }
+    $why = if (-not $r) { "$label didn't answer within $replySeconds seconds." }
     elseif ($r.id -eq 'do') { "Streamer.bot couldn't run the engine: $($r.error)." }
     else { [string]$r.data.data }
-    return @{ Ok = $false; Message = $why; Details = @(Get-EngineLogErrors $sbDir $since) }
-  } catch { return @{ Ok = $false; Message = "Couldn't test the rewards engine: $($_.Exception.Message)"; Details = @(Get-EngineLogErrors $sbDir $since) } }
+    return @{ Ok = $false; Message = $why; Details = @(Get-EngineLogErrors $sbDir $since @logArgs) }
+  } catch { return @{ Ok = $false; Message = "Couldn't test $($label.ToLower()): $($_.Exception.Message)"; Details = @(Get-EngineLogErrors $sbDir $since @logArgs) } }
   finally { if ($ws) { $ws.Dispose() } }
+}
+
+# After the Discord engine answers: wait (briefly) for it to finish logging in to Discord.
+# Returns the latest status object.
+function Wait-DiscordConnected($sb, [string]$sbDir, $status, [int]$seconds = 20) {
+  $st = $status
+  $deadline = (Get-Date).AddSeconds($seconds)
+  while ($st -and (Get-Date) -lt $deadline -and
+    (@('connecting', 'reconnecting', 'starting') -contains $st.state -or ($st.state -eq 'connected' -and -not $st.guild -and @($st.guilds).Count -eq 0))) {
+    [void](Wait-SbTask (New-Object 'Threading.Tasks.TaskCompletionSource[bool]').Task (Get-Date).AddSeconds(2))
+    $t = Test-SbEngine $sb $sbDir (Get-Date) 10 10 'discord'
+    if ($t.Ok) { $st = $t.Status }
+  }
+  return $st
 }

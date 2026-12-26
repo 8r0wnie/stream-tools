@@ -5,6 +5,7 @@ OBS add-ons for our stream, installed and updated with one wizard.
 | Tool | What it does |
 |---|---|
 | **Chat Highlight** | Click a chat message in an OBS dock and it pops up on stream (avatar, @name, message, platform badge). Cheers, subs, gift subs and donations get their own celebration card and tab. |
+| **Discord** | Your own Discord bot in OBS: browse chosen channels in a dock, put a post or one picture on stream with one click (with a queue), approve new members for an on-stream welcome, and post or reply in Discord. Runs inside Streamer.bot; OBS dock + featured-content and join-alert overlays. |
 | **BaldCoin** | Viewer rewards. Viewers earn BaldCoin + XP for chatting, watching, cheering, subs and channel point redemptions, level up through ranks, gift coins to each other and spend them on your Streamer.bot actions. Runs inside Streamer.bot; OBS dock + leaderboard and alerts overlays. |
 
 ## Install on the streaming PC
@@ -35,8 +36,10 @@ Start menu shortcut.
 chat-highlight/src/          Chat Highlight dock + overlay
 stream-rewards/src/          BaldCoin dock + leaderboard and alerts overlays
 stream-rewards/streamerbot/  RewardsEngine.cs, the C# action the installer puts in Streamer.bot
+discord/src/                 Discord dock + overlay.html (featured posts) + alerts.html (join alerts)
+discord/streamerbot/         DiscordEngine.cs, the C# action that holds the Discord bot connection
 shared/js/                   OBS + Streamer.bot WebSocket clients, update check (copied into each tool)
-installer/                   setup wizard (setup.ps1), Streamer.bot file editing (lib/)
+installer/                   setup wizard (setup.ps1), Streamer.bot file editing + Discord bot guide (lib/)
 version.json                 version + GitHub repo the updater checks
 build.ps1                    builds dist/
 ```
@@ -96,3 +99,36 @@ build.ps1                    builds dist/
 - **Installer:** edits Streamer.bot's `actions.json` / `settings.json` with Streamer.bot's own
   Newtonsoft.Json while it's closed, so the files round-trip byte for byte. It adds one trigger per
   channel point reward. Re-run setup after creating new rewards.
+
+## How Discord works
+
+- **The bot:** Discord only lets programs read channels, see joins and post through a bot account you own
+  (personal-account "self-bots" break Discord's rules). The installer's **Set up bot...** walks through making one
+  in Discord's developer portal: name it, switch on *Server Members Intent* and *Message Content Intent*, copy the
+  token, and invite it with the link the installer builds (view channels, read history, send messages, embed links,
+  attach files, send in threads). The same guide is in the dock's Settings tab. One bot can serve several PCs.
+- **The token** is stored only in `<Streamer.bot>\data\stream-discord\token.bin`, encrypted with Windows DPAPI for
+  the current Windows user. It is never in the repo, the release, config files, logs or broadcasts. Uninstall deletes it.
+- **Engine:** the "Stream Tools Discord" action (its own blocking queue, no triggers). It starts when the dock or an
+  overlay first calls it, then keeps one gateway connection (reconnects and resumes by itself, waits out rate limits).
+  Only one copy ever runs: a newer copy retires an older one through the AppDomain. Commands come in as `DoAction`
+  with `rsCommand`; answers go out with `CPH.WebsocketBroadcastJson` (`source: "stream-discord"`).
+- **Browsing:** the dock's Channels tab shows the channels picked in Settings (up to 12), 50 messages a page, live
+  new/edited/deleted messages, pictures, link previews and Discord formatting (`js/markdown.js`, DOM only, never HTML).
+  Links are copied on click, not opened.
+- **On air:** only the dock's buttons change what's on stream. **Show** fetches the message fresh from Discord (it must
+  still exist, and picture links are renewed; they expire after about a day). Deleted in Discord = taken off stream
+  and out of the queue automatically. Edited while on air = the stream keeps the version that was picked; the dock
+  offers "Show new version". On-air and the queue live in the engine (`queue.json`), so reloading a page changes nothing.
+- **Overlays:** `overlay.html` ("Discord Featured Content": full post, message only, picture only, picture + name;
+  dark/light/glass, accent, text size, position; spoilers hidden) and `alerts.html` ("Discord Join Alerts"). Both are
+  see-through when idle. Preview with `?demo=post|card|image|imageName&bg=1` and `alerts.html?demo=join&bg=1`.
+- **Joins:** `joins.json`. The first time the engine reads a server's member list, everyone already there is filed as
+  history. After that, each new member is *pending* until approved (**Show on stream**) or dismissed, including people
+  who joined while Streamer.bot was off (found by comparing the member list on the next connect). Nothing goes on
+  stream by itself. Discord has no "follow" event for servers; announcement-channel follows can't be seen by bots.
+- **Posting:** Compose tab or ↩ Reply on any message. Posts appear as the bot. Pictures/files go to the engine in
+  512 KB pieces (`upload`), then `send` (per-message limit from the server's boost level: 10/50/100 MB). A nonce per
+  draft makes Discord ignore a second copy. Mentions don't notify anyone unless "Let @mentions notify people" is ticked.
+- **Settings:** `settings.json` (server, tabs, overlay look). Dock-only preferences (notices, sound, mute, draft) are
+  kept by the dock itself.

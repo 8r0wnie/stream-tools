@@ -23,7 +23,7 @@ using Streamer.bot.Common.Events;
 
 public class CPHInline
 {
-    public const string EngineVersion = "1.3.3";
+    public const string EngineVersion = "1.4.0";
     public const string WsSource = "stream-rewards";
 
     // ------------------------------------------------------------------ models
@@ -708,7 +708,7 @@ public class CPHInline
 
         // Sections as words, so a page can break anywhere between two of them.
         var words = new List<string> { "Commands:" };
-        words.AddRange(items.Select((x, n) => x + (n < items.Count - 1 ? " ·" : "")));
+        words.AddRange(items.Select((x, n) => x + (n < items.Count - 1 ? " Â·" : "")));
         if (everyone.Count > 0) { words.Add("| Also:"); words.AddRange(everyone); }
         if (subs.Count > 0) { words.Add("| Subs:"); words.AddRange(subs); }
 
