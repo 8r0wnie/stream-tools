@@ -31,7 +31,7 @@ using Newtonsoft.Json.Linq;
 
 public class CPHInline
 {
-    public const string EngineVersion = "1.4.1";
+    public const string EngineVersion = "1.4.2";
     public const string WsSource = "stream-discord";
     private const string ApiBase = "https://discord.com/api/v10";
     private const string GatewayUrl = "wss://gateway.discord.gg";
@@ -676,7 +676,7 @@ public class CPHInline
             {
                 JObject ch = null;
                 if (g != null && !g.Channels.TryGetValue(id, out ch)) continue;
-                tabs.Add(ch == null ? new JObject { ["id"] = id, ["name"] = "…" } : ChannelInfo(g, ch));
+                tabs.Add(ch == null ? new JObject { ["id"] = id, ["name"] = "\u2026" } : ChannelInfo(g, ch));
             }
             o["tabs"] = tabs;
             return o;
@@ -810,7 +810,7 @@ public class CPHInline
             string why = null;
             try
             {
-                SetState(g, g.SessionId == null ? "connecting" : "reconnecting", g.SessionId == null ? "Connecting to Discord…" : "Reconnecting to Discord…");
+                SetState(g, g.SessionId == null ? "connecting" : "reconnecting", g.SessionId == null ? "Connecting to Discord\u2026" : "Reconnecting to Discord\u2026");
                 if (await RunConnection(g)) delay = 2;
             }
             catch (FatalGatewayException ex)
@@ -822,7 +822,7 @@ public class CPHInline
             catch (Exception ex) { why = ex.Message; }
             if (!Current(g)) return;
             if (why != null) CPH.LogWarn("[StreamDiscord] connection dropped: " + why);
-            SetState(g, "reconnecting", "Lost the connection to Discord. Trying again in " + delay + " seconds…");
+            SetState(g, "reconnecting", "Lost the connection to Discord. Trying again in " + delay + " seconds\u2026");
             try { await Task.Delay(TimeSpan.FromSeconds(delay + random.NextDouble()), g.Cts.Token); }
             catch { return; }
             delay = Math.Min(delay * 2, 60);
@@ -1482,7 +1482,7 @@ public class CPHInline
             {
                 ["id"] = (string)re["id"],
                 ["name"] = DisplayName(ra, rm),
-                ["text"] = text.Length > 140 ? text.Substring(0, 140) + "…" : text,
+                ["text"] = text.Length > 140 ? text.Substring(0, 140) + "\u2026" : text,
                 ["image"] = (re["attachments"] as JArray ?? new JArray()).Count > 0,
             };
         }

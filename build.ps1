@@ -30,9 +30,11 @@ foreach ($f in @((Join-Path $root 'installer\Install Stream Tools.bat'), (Join-P
   [IO.File]::WriteAllText((Join-Path $out (Split-Path $f -Leaf)), $t)
 }
 
-# Sanity: setup must stay ASCII (Windows PowerShell reads BOM-less files as ANSI)
-foreach ($ps in Get-ChildItem $files -Recurse -Include *.ps1) {
-  if ([IO.File]::ReadAllText($ps.FullName) -match '[^\x00-\x7F]') { throw "Non-ASCII characters in $($ps.Name)" }
+# Sanity: setup scripts and engines must stay ASCII. Windows PowerShell reads BOM-less files as ANSI,
+# and one edit that way garbles a character for good (1.4.0 sent "Â·" to chat). Write special
+# characters in the engines as escapes instead, e.g. "\u00B7".
+foreach ($f in Get-ChildItem $files -Recurse -Include *.ps1, *.cs) {
+  if ([IO.File]::ReadAllText($f.FullName) -match '[^\x00-\x7F]') { throw "Non-ASCII characters in $($f.Name): use \uXXXX escapes" }
 }
 $errs = $null
 [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $files 'setup.ps1'), [ref]$null, [ref]$errs)
