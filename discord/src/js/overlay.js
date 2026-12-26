@@ -170,11 +170,7 @@
   function render(item, look) {
     look = look || {};
     document.body.className = "pos-" + (look.Position || "center");
-    for (const old of Array.from(stage.children)) {
-      if (old.classList.contains("out")) continue;
-      old.classList.add("out");
-      setTimeout(() => old.remove(), 320);
-    }
+    for (const old of Array.from(stage.children)) leave(old, 320);
     if (!item || !item.message) return;
     const feat = build(item, look);
     stage.appendChild(feat);
@@ -195,22 +191,34 @@
   }
 
   // ---- join alerts --------------------------------------------------------------
-  const alertQueue = [];
-  let alertBusy = false;
+  // One at a time: a new shout-out replaces the one on screen. It goes away when its time is up,
+  // when the dock's Hide is clicked, or when the engine says time's up (whichever comes first).
+  let current = null; // { key, entry, box, timer }
 
-  function joinAlert(a) {
-    if (alertQueue.some((x) => x.key === a.key)) return;
-    alertQueue.push(a);
-    if (!alertBusy) nextAlert();
+  // Removes an element after its exit animation. animationend is the main signal; the timer is a backup.
+  function leave(node, ms) {
+    if (!node || node.classList.contains("out")) return;
+    node.classList.add("out");
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      node.remove();
+    };
+    node.addEventListener("animationend", go, { once: true });
+    setTimeout(go, ms + 200);
   }
 
-  function nextAlert() {
-    const a = alertQueue.shift();
-    if (!a) {
-      alertBusy = false;
-      return;
-    }
-    alertBusy = true;
+  function hideAlert(entry) {
+    if (!current || (entry && current.entry && entry !== current.entry)) return;
+    clearTimeout(current.timer);
+    leave(current.box, 450);
+    current = null;
+  }
+
+  function joinAlert(a) {
+    if (current && current.key === a.key) return;
+    hideAlert();
     const look = a.look || {};
     document.body.className = "pos-" + (look.Position || "center");
     const box = el("div", "join style-" + (look.Style || "dark"));
@@ -223,13 +231,11 @@
     if (sub) t.appendChild(el("span", "j-sub", sub));
     box.appendChild(t);
     stage.appendChild(box);
-    setTimeout(() => {
-      box.classList.add("out");
-      setTimeout(() => {
-        box.remove();
-        setTimeout(nextAlert, 400);
-      }, 450);
+    const me = { key: a.key, entry: a.entry, box, timer: 0 };
+    me.timer = setTimeout(() => {
+      if (current === me) hideAlert();
     }, Math.max(3, Math.min(30, look.JoinSeconds || 8)) * 1000);
+    current = me;
   }
 
   // ---- demo -------------------------------------------------------------------
@@ -278,6 +284,7 @@
     onEvent(msg) {
       if (msg.type === "onAir" && mode === "featured") apply(msg.data);
       if (msg.type === "joinAlert" && mode === "alerts") joinAlert(msg.data);
+      if (msg.type === "joinAlertHide" && mode === "alerts") hideAlert(msg.data && msg.data.entry);
     },
   });
 

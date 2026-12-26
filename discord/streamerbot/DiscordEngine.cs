@@ -31,7 +31,7 @@ using Newtonsoft.Json.Linq;
 
 public class CPHInline
 {
-    public const string EngineVersion = "1.4.0";
+    public const string EngineVersion = "1.4.1";
     public const string WsSource = "stream-discord";
     private const string ApiBase = "https://discord.com/api/v10";
     private const string GatewayUrl = "wss://gateway.discord.gg";
@@ -156,6 +156,10 @@ public class CPHInline
     private List<JObject> queue = new List<JObject>();
     private const int MaxQueue = 50;
     private JoinStore joins = new JoinStore();
+    // The join alert on screen now (entry key), and when it goes away. The engine ends it, not just the page:
+    // browsers can slow a page's timers to once a minute when it has been in the background.
+    private string alertEntry;
+    private DateTime alertUntil;
     private const int MaxJoins = 5000;
     private string syncedGuild = ""; // server whose member list was compared on this connection
     // Files arrive from the dock in pieces (Streamer.bot's websocket isn't made for big messages).
@@ -495,6 +499,11 @@ public class CPHInline
                 Broadcast("joins", JoinsObject(), requestId);
                 break;
 
+            case "joinHide":
+                HideAlert();
+                Broadcast("joins", JoinsObject(), requestId);
+                break;
+
             case "joinShow":
             case "joinDismiss":
             case "joinDismissAll":
@@ -512,9 +521,12 @@ public class CPHInline
                             e.Status = "shown";
                             e.ShownAt = DateTime.UtcNow.ToString("o");
                             var g = CurrentGuild();
+                            alertEntry = e.Key;
+                            alertUntil = DateTime.UtcNow.AddSeconds(settings.Overlay.JoinSeconds);
                             alert = new JObject
                             {
                                 ["key"] = e.Key + ":" + e.ShownAt,
+                                ["entry"] = e.Key,
                                 ["name"] = e.Name,
                                 ["avatar"] = e.Avatar,
                                 ["server"] = g == null ? "" : g.Name,
@@ -1275,7 +1287,7 @@ public class CPHInline
         lock (gate)
         {
             var list = new JArray(joins.Joins.AsEnumerable().Reverse().Take(2000).Select(x => JObject.FromObject(x)));
-            return new JObject { ["joins"] = list, ["pending"] = joins.Joins.Count(x => x.Status == "pending"), ["total"] = joins.Joins.Count, ["ready"] = joins.FirstSyncDone };
+            return new JObject { ["joins"] = list, ["pending"] = joins.Joins.Count(x => x.Status == "pending"), ["total"] = joins.Joins.Count, ["ready"] = joins.FirstSyncDone, ["alert"] = alertEntry };
         }
     }
 
@@ -1750,9 +1762,22 @@ public class CPHInline
 
     private void FlushStatus()
     {
-        bool send;
-        lock (gate) { send = statusDirty; statusDirty = false; }
+        bool send, alertOver;
+        lock (gate)
+        {
+            send = statusDirty;
+            statusDirty = false;
+            alertOver = alertEntry != null && DateTime.UtcNow >= alertUntil;
+        }
         if (send) Broadcast("status", StatusObject());
+        if (alertOver) { HideAlert(); Broadcast("joins", JoinsObject()); }
+    }
+
+    private void HideAlert()
+    {
+        string was;
+        lock (gate) { was = alertEntry; alertEntry = null; }
+        Broadcast("joinAlertHide", new JObject { ["entry"] = was });
     }
 
     private void Broadcast(string type, JToken data, string requestId = null)

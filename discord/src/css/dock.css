@@ -384,3 +384,7 @@ button.live, .msg-actions button.live { background: #e8283b; border-color: #e828
   10%, 80% { opacity: 1; transform: translate(-50%, 0); }
   100% { opacity: 0; }
 }
+
+/* Show turns into Hide while it's on stream */
+button.live.on, .msg-actions button.live.on { background: var(--panel-2); border-color: #e8283b; color: #ff9aa4; }
+.att-img.on-air .pic-actions { display: flex; }

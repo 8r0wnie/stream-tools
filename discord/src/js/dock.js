@@ -609,7 +609,7 @@
     d.dataset.id = m.id;
     if (onAirItem && onAirItem.message.id === m.id) d.classList.add("live");
     const acts = el("div", "msg-actions");
-    acts.append(actionButton("▶ Show", "Put this post on stream", "live", () => ({ cmd: "show", ref: { channel: m.channel, id: m.id } })),
+    acts.append(showButton({ channel: m.channel, id: m.id }, false),
       actionButton("+ Queue", "Add to the queue", "", () => ({ cmd: "queueAdd", ref: { channel: m.channel, id: m.id } })));
     const reply = el("button", "", "↩");
     reply.type = "button";
@@ -676,7 +676,7 @@
       box.dataset.key = ref.id + ":" + ref.pick;
       if (onAirItem && onAirItem.key === box.dataset.key) box.classList.add("on-air");
       const acts = el("div", "pic-actions");
-      acts.append(actionButton("▶", "Put just this picture on stream", "live", () => ({ cmd: "show", ref })), actionButton("+", "Add this picture to the queue", "", () => ({ cmd: "queueAdd", ref })));
+      acts.append(showButton(ref, true), actionButton("+", "Add this picture to the queue", "", () => ({ cmd: "queueAdd", ref })));
       box.appendChild(acts);
     }
     if (spoiler) box.classList.add("spoiler");
@@ -767,10 +767,17 @@
     $("lb-img").src = url;
     $("lb-name").textContent = name || "";
     $("lb-show").hidden = $("lb-queue").hidden = !ref;
+    paintLightbox();
     $("lightbox").hidden = false;
   }
+  function paintLightbox() {
+    if (!lightboxRef) return;
+    const live = !!onAirItem && onAirItem.key === keyOf(lightboxRef);
+    $("lb-show").textContent = live ? "■ Hide" : "▶ Show";
+    $("lb-show").title = live ? "Take it off stream" : "Put this picture on stream";
+  }
   $("lb-show").addEventListener("click", async () => {
-    if (lightboxRef && (await act("show", lightboxRef, $("lb-show")))) closeLightbox();
+    if (lightboxRef && (await toggleShow(lightboxRef, $("lb-show"), null))) closeLightbox();
   });
   $("lb-queue").addEventListener("click", async () => {
     if (lightboxRef && (await act("queueAdd", lightboxRef, $("lb-queue")))) closeLightbox();
@@ -789,6 +796,34 @@
   let onAirItem = null;
   let queueItems = [];
   let look = null;
+
+  // Show while it's off air, Hide while it's on: the same button puts it up and takes it down.
+  function keyOf(ref) {
+    return ref.pick ? ref.id + ":" + ref.pick : ref.id;
+  }
+  function paintShow(b) {
+    const live = !!onAirItem && onAirItem.key === b.dataset.showKey;
+    const small = b.dataset.small === "1";
+    b.textContent = live ? (small ? "■" : "■ Hide") : small ? "▶" : "▶ Show";
+    b.title = live ? "Take it off stream" : b.dataset.small === "1" ? "Put just this picture on stream" : "Put this on stream";
+    b.classList.toggle("on", live);
+  }
+  function showButton(ref, small) {
+    const b = el("button", "live");
+    b.type = "button";
+    b.dataset.showKey = keyOf(ref);
+    if (small) b.dataset.small = "1";
+    paintShow(b);
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      toggleShow(ref, b, null);
+    });
+    return b;
+  }
+  function toggleShow(ref, button, cmd) {
+    if (onAirItem && onAirItem.key === keyOf(ref)) return act("clear", null, button);
+    return cmd ? act(cmd.name, null, button, cmd.args) : act("show", ref, button);
+  }
 
   function actionButton(label, title, cls, what) {
     const b = el("button", cls, label);
@@ -887,6 +922,8 @@
 
   // Highlights what's on air in the message list and the queue.
   function markLive() {
+    for (const b of document.querySelectorAll("button[data-show-key]")) paintShow(b);
+    paintLightbox();
     for (const n of list.querySelectorAll(".msg.live")) n.classList.remove("live");
     for (const n of list.querySelectorAll(".att-img.on-air")) n.classList.remove("on-air");
     if (!onAirItem) return;
@@ -941,7 +978,8 @@
         b.addEventListener("click", () => fn(b));
         li.appendChild(b);
       };
-      mk("▶", "Show this now", "live", (b) => act("queueShow", null, b, { rsKey: q.key }));
+      const live = !!onAirItem && q.key === onAirItem.key;
+      mk(live ? "■" : "▶", live ? "Take it off stream" : "Show this now", "live", (b) => (live ? act("clear", null, b) : act("queueShow", null, b, { rsKey: q.key })));
       mk("↑", "Move up", "", (b) => act("queueMove", null, b, { rsKey: q.key, rsBy: "-1" }), i === 0);
       mk("↓", "Move down", "", (b) => act("queueMove", null, b, { rsKey: q.key, rsBy: "1" }), i === n - 1);
       mk("✕", "Remove from the queue", "", (b) => act("queueRemove", null, b, { rsKey: q.key }));
@@ -1026,7 +1064,7 @@
   });
 
   // ---- joins ----------------------------------------------------------------------
-  let joinData = { joins: [], pending: 0, ready: false };
+  let joinData = { joins: [], pending: 0, ready: false, alert: null };
   const prefs = {
     get(k, d) {
       const v = localStorage.getItem("stream-discord:" + k);
@@ -1080,7 +1118,8 @@
       b.addEventListener("click", () => joinAct(cmd, j.Key, b));
       li.appendChild(b);
     };
-    if (pending) {
+    if (joinData.alert === j.Key) mk("■ Hide", "Take the welcome off stream now", "live", "joinHide");
+    else if (pending) {
       mk("Show on stream", "Pop up a welcome for " + j.Name + " on the join alert overlay", "live", "joinShow");
       mk("Dismiss", "Don't show this one", "", "joinDismiss");
     } else mk("Shout out", "Pop up a welcome for " + j.Name + " on the join alert overlay", "", "joinShow");
@@ -1091,7 +1130,7 @@
     if (button) button.disabled = true;
     try {
       showJoins(await sb.call(cmd, { rsKey: key || "" }, "joins", 15000));
-      if (cmd === "joinShow") toast(alertsInScene === false ? "Sent, but the join alert overlay isn't in your scenes yet (see the Joins tab)." : "On stream now");
+      if (cmd === "joinShow" && alertsInScene === false) toast("Sent, but the join alert overlay isn't in your scenes yet (see the Joins tab).");
     } catch (e) {
       toast(e.message);
     } finally {

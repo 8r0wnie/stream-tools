@@ -59,7 +59,9 @@ DISCORD
   Keep the token secret: anyone who has it can control your bot. It's saved
   encrypted on this PC only; uninstalling deletes it.
   In the dock: Settings > Channel tabs picks the channels you browse.
-  Each post has Show (on stream now), + Queue and Reply. Clear takes it off.
+  Each post has Show (on stream now), + Queue and Reply. While something is
+  on stream its Show button says Hide: click it again (or Clear) to take it
+  off. Shout outs work the same way.
   New members wait in the Joins tab until you click Show on stream.
   Posts you send appear in Discord under the bot's name, not yours.
 

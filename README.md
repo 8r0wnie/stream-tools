@@ -116,7 +116,8 @@ build.ps1                    builds dist/
 - **Browsing:** the dock's Channels tab shows the channels picked in Settings (up to 12), 50 messages a page, live
   new/edited/deleted messages, pictures, link previews and Discord formatting (`js/markdown.js`, DOM only, never HTML).
   Links are copied on click, not opened.
-- **On air:** only the dock's buttons change what's on stream. **Show** fetches the message fresh from Discord (it must
+- **On air:** only the dock's buttons change what's on stream. Every Show button (post, picture, enlarged view, queue)
+  turns into **Hide** while its item is on air; click it again to take it off. **Show** fetches the message fresh from Discord (it must
   still exist, and picture links are renewed; they expire after about a day). Deleted in Discord = taken off stream
   and out of the queue automatically. Edited while on air = the stream keeps the version that was picked; the dock
   offers "Show new version". On-air and the queue live in the engine (`queue.json`), so reloading a page changes nothing.
@@ -124,7 +125,8 @@ build.ps1                    builds dist/
   dark/light/glass, accent, text size, position; spoilers hidden) and `alerts.html` ("Discord Join Alerts"). Both are
   see-through when idle. Preview with `?demo=post|card|image|imageName&bg=1` and `alerts.html?demo=join&bg=1`.
 - **Joins:** `joins.json`. The first time the engine reads a server's member list, everyone already there is filed as
-  history. After that, each new member is *pending* until approved (**Show on stream**) or dismissed, including people
+  history. After that, each new member is *pending* until approved (**Show on stream**) or dismissed (a shown alert's
+  button turns into **Hide**; the engine also ends it after `JoinSeconds`, since browsers can slow a background page's timers), including people
   who joined while Streamer.bot was off (found by comparing the member list on the next connect). Nothing goes on
   stream by itself. Discord has no "follow" event for servers; announcement-channel follows can't be seen by bots.
 - **Posting:** Compose tab or ↩ Reply on any message. Posts appear as the bot. Pictures/files go to the engine in
