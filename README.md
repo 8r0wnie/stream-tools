@@ -44,6 +44,23 @@ version.json                 version + GitHub repo the updater checks
 build.ps1                    builds dist/
 ```
 
+## Moving and resizing things on screen
+
+Every dock has a **Layout** button. It opens one shared editor with a live picture of the current
+scene and a box for each overlay element that's running (chat highlight, BaldCoin leaderboard,
+BaldCoin alerts, Discord post, Discord join alert).
+
+- Drag a box to move it; drag a corner, scroll the mouse wheel over it, or use the Size slider to resize.
+  Boxes snap to the screen edges, the safe margin and the centre (hold Alt to stop snapping). Arrow keys nudge.
+- The overlays move live as you drag. "Show the boxes in OBS too" outlines them on the overlays themselves
+  while the editor is open (on by default unless you're live or recording).
+- **Reset** puts one element back on its old position setting; **Reset all** (two clicks) does every one.
+- The layout is saved in OBS (obs-websocket persistent data, slot `stream-tools-layout`), so it's shared by
+  all docks and kept through updates. Elements you never moved keep the position from config.js / the
+  Discord look settings. The code is `shared/js/layout.js`.
+- A box is the biggest the element gets; the element hugs the side of its box nearest the screen edge.
+  The overlay browser sources must cover the whole canvas (as "Add to current scene" makes them).
+
 ## How Chat Highlight's paid highlights work
 
 - **Cheers, subs, gift subs:** read from Twitch chat (no login). A gift bomb shows as one card.

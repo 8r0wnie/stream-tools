@@ -83,6 +83,7 @@
     },
   });
   obs.connect();
+  $("layout").addEventListener("click", () => ST.Layout.openEditor(config.obs));
 
   // ---- Overlay source setup -----------------------------------------------
   const overlayPath = ST.siblingPath("overlay.html");

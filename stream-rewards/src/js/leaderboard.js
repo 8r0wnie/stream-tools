@@ -19,6 +19,13 @@
   setTitle({});
   stage.className = "stage " + lb.position;
   if (lb.scale !== 1) board.style.zoom = lb.scale;
+  // Where the board goes and how big, if it was set in a dock's Layout editor (else the position above).
+  ST.Layout.attach({
+    id: "baldcoin-board",
+    obs: config.obs,
+    preset: () => ({ pos: lb.position, pad: [56, 48], scale: lb.scale }),
+    apply: (s) => ST.Layout.placeStage(stage, board, s, lb.scale),
+  });
 
   const rows = new Map(); // key -> { el, score }
   let lastSignature = "";

@@ -31,7 +31,7 @@ using Newtonsoft.Json.Linq;
 
 public class CPHInline
 {
-    public const string EngineVersion = "1.4.2";
+    public const string EngineVersion = "1.5.0";
     public const string WsSource = "stream-discord";
     private const string ApiBase = "https://discord.com/api/v10";
     private const string GatewayUrl = "wss://gateway.discord.gg";

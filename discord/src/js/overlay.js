@@ -10,6 +10,32 @@
   const q = new URLSearchParams(location.search);
   let shown = ""; // what's on screen now, to skip repaints that change nothing
   const mode = document.body.dataset.mode || "featured";
+  let lastLook = {}; // the dock's look settings, last seen
+
+  // Where it goes and how big, if set in a dock's Layout editor. The body's padding becomes the box
+  // and the stage is zoomed to fit it; with no saved box the look's Position setting applies.
+  if (ST.Layout) {
+    ST.Layout.attach({
+      id: mode === "alerts" ? "discord-join" : "discord-post",
+      obs: config.obs,
+      units: "vh",
+      preset: () => ({ pos: lastLook.Position || "center", pad: [57.6, 43.2], scale: mode === "alerts" ? lastLook.TextScale || 1 : 1 }),
+      apply(s) {
+        const b = document.body.style;
+        if (!s) {
+          b.padding = b.alignItems = b.justifyContent = "";
+          stage.style.zoom = stage.style.maxWidth = stage.style.maxHeight = "";
+          return;
+        }
+        const x = s.box;
+        b.padding = `${x.y * 100}vh ${(1 - x.x - x.w) * 100}vw ${(1 - x.y - x.h) * 100}vh ${x.x * 100}vw`;
+        b.justifyContent = s.h;
+        b.alignItems = s.v;
+        stage.style.zoom = s.zoom;
+        stage.style.maxWidth = stage.style.maxHeight = "none";
+      },
+    });
+  }
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -160,8 +186,8 @@
   function fit(feat) {
     if (!feat.classList.contains("card")) return;
     let scale = parseFloat(feat.style.getPropertyValue("--scale")) || 1;
-    const limit = window.innerHeight * 0.92;
-    for (let i = 0; i < 12 && feat.scrollHeight > limit && scale > 0.45; i++) {
+    // The card stops growing at its max-height (92% of the screen, or of its layout box); past that it overflows.
+    for (let i = 0; i < 12 && feat.scrollHeight > feat.clientHeight + 1 && scale > 0.45; i++) {
       scale *= 0.88;
       feat.style.setProperty("--scale", scale.toFixed(3));
     }
@@ -169,6 +195,7 @@
 
   function render(item, look) {
     look = look || {};
+    lastLook = look;
     document.body.className = "pos-" + (look.Position || "center");
     for (const old of Array.from(stage.children)) leave(old, 320);
     if (!item || !item.message) return;
@@ -220,6 +247,7 @@
     if (current && current.key === a.key) return;
     hideAlert();
     const look = a.look || {};
+    lastLook = look;
     document.body.className = "pos-" + (look.Position || "center");
     const box = el("div", "join style-" + (look.Style || "dark"));
     box.style.setProperty("--accent", look.Accent || "#5865f2");

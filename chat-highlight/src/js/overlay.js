@@ -18,6 +18,18 @@
 
   stage.className = "stage " + config.overlay.position;
   if (config.overlay.scale && config.overlay.scale !== 1) card.style.zoom = config.overlay.scale;
+  // Where the card goes and how big, if it was set in a dock's Layout editor (else the position above).
+  window.StreamTools.Layout.attach({
+    id: "chat",
+    obs: config.obs,
+    preset: () => ({ pos: config.overlay.position, pad: [56, 56], scale: config.overlay.scale }),
+    apply(s) {
+      window.StreamTools.Layout.placeStage(stage, card, s, config.overlay.scale);
+      // Inside the box, leave room for the rank/coin tags above the card and the level pill below it.
+      stage.style.paddingTop = s ? 44 * s.zoom + "px" : "";
+      stage.style.paddingBottom = s ? 34 * s.zoom + "px" : "";
+    },
+  });
 
   let token = 0; // increments per show/hide so stale async work is dropped
   let hideTimer = null;

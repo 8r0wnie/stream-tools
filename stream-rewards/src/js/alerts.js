@@ -12,6 +12,13 @@
   $("stage").className = "stage " + config.alerts.position;
   box.className = "present " + config.alerts.presentPosition;
   if (config.alerts.scale !== 1) card.style.zoom = box.style.zoom = config.alerts.scale;
+  // Where the alert cards go and how big, if set in a dock's Layout editor (else the position above).
+  ST.Layout.attach({
+    id: "baldcoin-alerts",
+    obs: config.obs,
+    preset: () => ({ pos: config.alerts.position, pad: [64, 84], scale: config.alerts.scale }),
+    apply: (s) => ST.Layout.placeStage($("stage"), card, s, config.alerts.scale),
+  });
   let theme = ""; // the dock's theme, already resolved
 
   const el = (tag, cls, text) => {

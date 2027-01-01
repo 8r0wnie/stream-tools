@@ -267,3 +267,6 @@ button.danger { border-color: var(--bad); color: var(--bad); width: 100%; }
 .theme-grid button.theme .name { font-size: 12px; line-height: 1.2; }
 .theme-grid button.theme small { color: var(--muted); font-size: 10px; }
 .theme-grid button.theme.on { border-color: var(--accent); background: rgba(255, 193, 7, 0.16); font-weight: 700; }
+
+/* Opens the shared on-screen layout editor (js/shared/layout.js). */
+.layout-btn { padding: 2px 10px; font-size: 12px; }

@@ -1050,6 +1050,7 @@
     },
   });
   obs.connect();
+  $("layout-btn").addEventListener("click", () => ST.Layout.openEditor(config.obs));
   $("add-overlay").addEventListener("click", async () => {
     $("add-overlay").disabled = true;
     try {

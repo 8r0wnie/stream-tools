@@ -393,6 +393,7 @@
     },
   });
   obs.connect();
+  $("layout-btn").addEventListener("click", () => ST.Layout.openEditor(config.obs));
   for (const o of overlays) {
     o.button.addEventListener("click", async () => {
       o.button.disabled = true;
